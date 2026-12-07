@@ -12,18 +12,20 @@
   <h1>MathSynth</h1>
   <p class="sub">Write a formula of <code>t</code> (seconds). Output should stay between −1 and 1.</p>
 
-  <label for="expr">f(t) =</label>
-  <textarea id="expr" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off">0.5 * sin(2*pi*440*t) * exp(-3*t)</textarea>
+  <div class="formula">
+    <div class="ac-wrap">
+      <input id="expr" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Formula" value="0.5 * sin(2*pi*440*t) * exp(-3*t)">
+      <ul id="ac" class="ac" role="listbox" hidden></ul>
+    </div>
+    <button id="play" class="primary">▶ Play</button>
+    <button id="fnBtn">ƒ Functions</button>
+  </div>
   <div id="error" role="alert"></div>
 
   <div class="row">
-    <button id="play" class="primary">▶ Play</button>
     <button id="stop">■ Stop</button>
     <button id="download">⬇ WAV</button>
     <label class="inline"><input type="checkbox" id="loop"> Loop</label>
-  </div>
-
-  <div class="row">
     <label class="inline">Duration <input type="number" id="dur" value="2" min="0.1" max="30" step="0.1"> s</label>
     <label class="inline">Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></label>
   </div>
@@ -38,10 +40,31 @@
     <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration)</li>
     <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
     <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand</code></li>
-    <li><b>Your own functions:</b> one statement per line (or separated by <code>;</code>), <code>#</code> starts a comment. Define <code>name(a, b) = expression</code> or a value <code>freq = 440</code>; the last plain expression is the sound. Definitions can use earlier ones (and <code>t</code>), not themselves.</li>
     <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
+    <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. A function can use the ones defined before it.</li>
   </ul>
 </main>
+
+<dialog id="fnDlg" aria-labelledby="fnTitle">
+  <header><h2 id="fnTitle">Functions</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <ul id="fnList" class="fnlist"></ul>
+  <p id="fnEmpty" class="sub">No functions yet.</p>
+  <div class="row"><button id="newFn" class="primary">+ New function</button></div>
+</dialog>
+
+<dialog id="newDlg" aria-labelledby="newTitle">
+  <header><h2 id="newTitle">New function</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <label for="sig">Signature</label>
+  <input id="sig" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="note(n)">
+  <label for="code">Code</label>
+  <div class="ac-wrap">
+    <input id="code" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="440 * pow(2, n/12)">
+    <ul id="ac2" class="ac" role="listbox" hidden></ul>
+  </div>
+  <div id="newErr" role="alert" class="err"></div>
+  <div class="row"><button id="addFn" class="primary">Add</button></div>
+</dialog>
+
 <script src="synth.js"></script>
 <script src="app.js"></script>
 </body>

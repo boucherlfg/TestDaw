@@ -6,8 +6,6 @@ h1{margin:.2em 0 0}h2{margin-top:2rem;font-size:1.1rem}
 .sub{color:var(--mut);margin-top:.2rem}
 code,textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{background:var(--card);padding:.1em .35em;border-radius:4px;font-size:.9em}
-textarea{width:100%;background:var(--card);color:var(--fg);border:1px solid #2d3242;border-radius:8px;padding:.75rem;font-size:1rem;resize:vertical}
-textarea:focus{outline:2px solid var(--acc)}
 #error{min-height:1.5em;color:var(--err);font-size:.9rem;margin:.25rem 0}
 .row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.75rem 0}
 button{background:var(--card);color:var(--fg);border:1px solid #2d3242;border-radius:8px;padding:.6rem 1rem;font-size:1rem;cursor:pointer;min-height:44px}
@@ -18,3 +16,23 @@ input[type=number]{width:5em;background:var(--card);color:var(--fg);border:1px s
 canvas{width:100%;height:auto;background:var(--card);border-radius:8px;display:block}
 .ref{color:var(--mut);padding-left:1.2rem}.ref li{margin:.4rem 0}
 @media (max-width:480px){button{flex:1 1 40%}}
+.formula{display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap}
+.ac-wrap{position:relative;flex:1 1 260px;min-width:0}
+input[type=text]{width:100%;background:var(--card);color:var(--fg);border:1px solid #2d3242;border-radius:8px;padding:.75rem;font:1rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:44px}
+input[type=text]:focus{outline:2px solid var(--acc)}
+.ac{position:absolute;z-index:10;left:0;right:0;top:100%;margin:2px 0 0;padding:0;list-style:none;background:#232736;border:1px solid #3a4157;border-radius:8px;max-height:14rem;overflow:auto}
+.ac[hidden]{display:none}
+.ac li{padding:.45rem .75rem;cursor:pointer;font-family:ui-monospace,Menlo,Consolas,monospace;display:flex;justify-content:space-between;gap:1rem}
+.ac li small{color:var(--mut)}
+.ac li.sel,.ac li:hover{background:#2f3550}
+dialog{background:var(--bg);color:var(--fg);border:1px solid #3a4157;border-radius:12px;padding:1rem 1.25rem;width:min(560px,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:visible}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog header{display:flex;justify-content:space-between;align-items:center}
+dialog h2{margin:0}
+dialog label{display:block;color:var(--mut);margin:.8rem 0 .25rem}
+button.x{font-size:1.5rem;line-height:1;padding:0 .7rem;min-width:44px}
+.err{color:var(--err);min-height:1.5em;font-size:.9rem;margin-top:.4rem}
+.fnlist{list-style:none;padding:0;margin:1rem 0 0;max-height:50vh;overflow:auto}
+.fnlist li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid #2d3242}
+.fnlist code{word-break:break-all;background:none;padding:0}
+.fnlist button{min-height:36px;padding:.3rem .7rem;font-size:.9rem}

@@ -157,6 +157,6 @@
     return main;
   }
 
-  root.MathSynth = { compile };
+  root.MathSynth = { compile, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', ...Object.keys(CONSTS)] };
   if (typeof module !== 'undefined') module.exports = root.MathSynth;
 })(typeof window !== 'undefined' ? window : globalThis);

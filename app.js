@@ -2,7 +2,6 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const PRESETS = {
-    'Custom functions': '# define your own functions and values\nnote(n) = 440 * pow(2, n/12)\nosc(f) = sin(2*pi*f*t)\nenv(k) = exp(-k*mod(t, 0.5))\n0.4 * osc(note(floor(t*2)*3)) * env(5)',
     'A440 decay': '0.5 * sin(2*pi*440*t) * exp(-3*t)',
     'Chord': '0.25*(sin(2*pi*261.63*t)+sin(2*pi*329.63*t)+sin(2*pi*392*t))',
     'Siren': '0.5*sin(2*pi*(600+300*sin(2*pi*1.5*t))*t)',
@@ -11,18 +10,27 @@
     'Saw lead': '0.3*saw(220*t)*(1-fract(4*t))',
     'Kick': '0.9*sin(2*pi*(60*t + 3*(1-exp(-30*t))))*exp(-5*t)',
     'Noise hat': '0.4*rand()*exp(-40*mod(t,0.25))*(t<2)',
-    'Beep melody': '0.4*sin(2*pi*(440*pow(2, floor(t*4)%8 / 12 * 2))*t)*(fract(t*4)<0.8)',
   };
   const expr = $('expr'), err = $('error'), canvas = $('wave'), ctx2d = canvas.getContext('2d');
-  let ac = null, src = null, gain = null, SR = 44100;
+  let ac = null, src = null, gain = null;
+  const SR = 44100, KEY = 'mathsynth.defs';
 
+  // ---- user-defined functions: [{sig:'note(n)', code:'440*pow(2,n/12)'}], order matters ----
+  let defs = [];
+  try { defs = JSON.parse(localStorage.getItem(KEY)) || []; } catch (_) {}
+  const saveDefs = () => { try { localStorage.setItem(KEY, JSON.stringify(defs)); } catch (_) {} };
+  const program = (list, formula) => list.map(d => d.sig + ' = ' + d.code).concat(formula).join('\n');
+  const defName = d => d.sig.split('(')[0].trim();
+  const isFn = d => d.sig.includes('(');
+
+  // ---- rendering ----
   function render() {
-    const fn = MathSynth.compile(expr.value);
+    const fn = MathSynth.compile(program(defs, expr.value));
     const d = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
-    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d };
+    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [] };
     for (let i = 0; i < n; i++) {
       c.t = i / SR;
-      let v = fn(c);
+      const v = fn(c);
       data[i] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
     }
     return data;
@@ -36,7 +44,8 @@
     for (let x = 0; x < w; x++) {
       let mn = 1, mx = -1;
       for (let i = Math.floor(x * step), e = Math.min(data.length, Math.floor((x + 1) * step) + 1); i < e; i++) {
-        if (data[i] < mn) mn = data[i]; if (data[i] > mx) mx = data[i];
+        if (data[i] < mn) mn = data[i];
+        if (data[i] > mx) mx = data[i];
       }
       ctx2d.moveTo(x + .5, (1 - mx) * h / 2); ctx2d.lineTo(x + .5, (1 - mn) * h / 2 + 1);
     }
@@ -51,7 +60,7 @@
     const data = safe(); if (!data) return;
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
-    SR = SR; stop();
+    stop();
     const buf = ac.createBuffer(1, data.length, SR);
     buf.copyToChannel(data, 0);
     gain = gain || ac.createGain();
@@ -72,6 +81,107 @@
     return new Blob([b], { type: 'audio/wav' });
   }
 
+  // ---- autocomplete ----
+  function candidates() {
+    const out = MathSynth.builtins.map(n => ({ name: n, fn: true, hint: 'built-in' }));
+    MathSynth.constants.forEach(n => out.push({ name: n, fn: false, hint: 'built-in' }));
+    defs.forEach(d => out.push({ name: defName(d), fn: isFn(d), hint: d.sig }));
+    return out;
+  }
+  function attachAutocomplete(input, list) {
+    let items = [], sel = 0;
+    const hide = () => { list.hidden = true; items = []; };
+    const accept = i => {
+      const it = items[i]; if (!it) return;
+      const pos = input.selectionStart, before = input.value.slice(0, pos), after = input.value.slice(pos);
+      const word = /[A-Za-z_]\w*$/.exec(before)[0];
+      const ins = it.name + (it.fn ? '(' : '');
+      input.value = before.slice(0, before.length - word.length) + ins + after;
+      const np = pos - word.length + ins.length;
+      input.setSelectionRange(np, np);
+      hide(); input.focus(); input.dispatchEvent(new Event('input'));
+    };
+    const show = () => {
+      const m = /[A-Za-z_]\w*$/.exec(input.value.slice(0, input.selectionStart));
+      if (!m) return hide();
+      const w = m[0].toLowerCase();
+      items = candidates().filter(c => c.name.toLowerCase().startsWith(w) && c.name.toLowerCase() !== w)
+        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8);
+      if (!items.length) return hide();
+      sel = 0; list.innerHTML = '';
+      items.forEach((it, i) => {
+        const li = document.createElement('li'); li.setAttribute('role', 'option');
+        if (i === 0) li.className = 'sel';
+        li.innerHTML = '<span></span><small></small>';
+        li.firstChild.textContent = it.name + (it.fn ? '()' : ''); li.lastChild.textContent = it.hint;
+        li.onmousedown = e => { e.preventDefault(); accept(i); };
+        list.appendChild(li);
+      });
+      list.hidden = false;
+    };
+    const mark = () => [...list.children].forEach((li, i) => li.classList.toggle('sel', i === sel));
+    input.addEventListener('input', show);
+    input.addEventListener('click', show);
+    input.addEventListener('blur', hide);
+    input.addEventListener('keydown', e => {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown') { sel = (sel + 1) % items.length; mark(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = (sel - 1 + items.length) % items.length; mark(); e.preventDefault(); }
+      else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); accept(sel); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hide(); }
+    }, true);
+  }
+  attachAutocomplete(expr, $('ac'));
+  attachAutocomplete($('code'), $('ac2'));
+
+  // ---- dialogs ----
+  document.querySelectorAll('dialog').forEach(dlg => {
+    dlg.querySelector('[data-close]').onclick = () => dlg.close();
+    dlg.addEventListener('mousedown', e => { if (e.target === dlg) dlg.close(); });
+  });
+  let editing = -1;
+
+  function renderList() {
+    const ul = $('fnList'); ul.innerHTML = '';
+    $('fnEmpty').hidden = defs.length > 0;
+    defs.forEach((d, i) => {
+      const li = document.createElement('li');
+      const code = document.createElement('code'); code.textContent = d.sig + ' = ' + d.code;
+      const box = document.createElement('span');
+      const ed = document.createElement('button'); ed.textContent = 'Edit'; ed.onclick = () => openNew(i);
+      const del = document.createElement('button'); del.textContent = 'Delete'; del.onclick = () => {
+        const rest = defs.filter((_, j) => j !== i);
+        try { MathSynth.compile(program(rest, '0')); } catch (e) { alert('Cannot delete: ' + e.message); return; }
+        defs = rest; saveDefs(); renderList(); safe();
+      };
+      box.append(ed, ' ', del); li.append(code, box); ul.appendChild(li);
+    });
+  }
+  function openNew(i) {
+    editing = typeof i === 'number' ? i : -1;
+    $('newTitle').textContent = editing >= 0 ? 'Edit function' : 'New function';
+    $('addFn').textContent = editing >= 0 ? 'Save' : 'Add';
+    $('sig').value = editing >= 0 ? defs[editing].sig : '';
+    $('code').value = editing >= 0 ? defs[editing].code : '';
+    $('newErr').textContent = '';
+    $('newDlg').showModal(); $('sig').focus();
+  }
+  function addFn() {
+    const sig = $('sig').value.trim().replace(/\s+/g, ' '), code = $('code').value.trim(), e = $('newErr');
+    if (!/^[A-Za-z_]\w*\s*(\([^()]*\))?$/.test(sig)) { e.textContent = 'Signature looks like  name(a, b)  or just  name'; return; }
+    if (!code) { e.textContent = 'Code is empty'; return; }
+    if (/[;#\n]/.test(code)) { e.textContent = 'Code cannot contain ; or #'; return; }
+    const next = defs.slice();
+    if (editing >= 0) next[editing] = { sig, code }; else next.push({ sig, code });
+    try { MathSynth.compile(program(next, '0')); } catch (x) { e.textContent = x.message; return; }
+    defs = next; saveDefs(); $('newDlg').close(); renderList(); safe();
+  }
+  $('fnBtn').onclick = () => { renderList(); $('fnDlg').showModal(); };
+  $('newFn').onclick = () => openNew();
+  $('addFn').onclick = addFn;
+  [$('sig'), $('code')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) addFn(); }));
+
+  // ---- main controls ----
   $('play').onclick = play;
   $('stop').onclick = stop;
   $('download').onclick = () => {
@@ -82,8 +192,8 @@
   $('loop').onchange = () => { if (src) src.loop = $('loop').checked; };
   $('vol').oninput = () => { if (gain) gain.gain.value = parseFloat($('vol').value); };
   $('dur').onchange = safe;
-  let timer; expr.oninput = () => { clearTimeout(timer); timer = setTimeout(safe, 250); };
-  expr.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); play(); } };
+  let timer; expr.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(safe, 250); });
+  expr.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) play(); });
 
   Object.entries(PRESETS).forEach(([name, f]) => {
     const b = document.createElement('button'); b.textContent = name;
