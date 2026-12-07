@@ -30,7 +30,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog header{display:flex;justify-content:space-between;align-items:center}
 dialog h2{margin:0}
 dialog label{display:block;color:var(--mut);margin:.8rem 0 .25rem}
-button.x{font-size:1.5rem;line-height:1;padding:0 .7rem;min-width:44px}
+button.x{background:none;border:none;color:var(--mut);font-size:1.1rem;line-height:1;padding:0;min-width:32px;min-height:32px}
+button.x:hover{color:var(--fg)}
 .err{color:var(--err);min-height:1.5em;font-size:.9rem;margin-top:.4rem}
 .fnlist{list-style:none;padding:0;margin:1rem 0 0;max-height:50vh;overflow:auto}
 .fnlist li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid #2d3242}

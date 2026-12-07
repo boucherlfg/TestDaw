@@ -1,16 +1,6 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const PRESETS = {
-    'A440 decay': '0.5 * sin(2*pi*440*t) * exp(-3*t)',
-    'Chord': '0.25*(sin(2*pi*261.63*t)+sin(2*pi*329.63*t)+sin(2*pi*392*t))',
-    'Siren': '0.5*sin(2*pi*(600+300*sin(2*pi*1.5*t))*t)',
-    'Sweep': '0.5*sin(2*pi*(200*t + 400*t*t))',
-    'Square bass': '0.3*square(55*t)*exp(-1.5*t)',
-    'Saw lead': '0.3*saw(220*t)*(1-fract(4*t))',
-    'Kick': '0.9*sin(2*pi*(60*t + 3*(1-exp(-30*t))))*exp(-5*t)',
-    'Noise hat': '0.4*rand()*exp(-40*mod(t,0.25))*(t<2)',
-  };
   const expr = $('expr'), err = $('error'), canvas = $('wave'), ctx2d = canvas.getContext('2d');
   let ac = null, src = null, gain = null;
   const SR = 44100, KEY = 'mathsynth.defs';
@@ -195,10 +185,5 @@
   let timer; expr.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(safe, 250); });
   expr.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) play(); });
 
-  Object.entries(PRESETS).forEach(([name, f]) => {
-    const b = document.createElement('button'); b.textContent = name;
-    b.onclick = () => { expr.value = f; play(); };
-    $('presets').appendChild(b);
-  });
   safe();
 })();
