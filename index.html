@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MathSynth – make sound from math</title>
+<meta name="description" content="Type a math expression of t and hear it. A tiny in-browser sound synthesizer.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>MathSynth</h1>
+  <p class="sub">Write a formula of <code>t</code> (seconds). Output should stay between −1 and 1.</p>
+
+  <label for="expr">f(t) =</label>
+  <textarea id="expr" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off">0.5 * sin(2*pi*440*t) * exp(-3*t)</textarea>
+  <div id="error" role="alert"></div>
+
+  <div class="row">
+    <button id="play" class="primary">▶ Play</button>
+    <button id="stop">■ Stop</button>
+    <button id="download">⬇ WAV</button>
+    <label class="inline"><input type="checkbox" id="loop"> Loop</label>
+  </div>
+
+  <div class="row">
+    <label class="inline">Duration <input type="number" id="dur" value="2" min="0.1" max="30" step="0.1"> s</label>
+    <label class="inline">Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></label>
+  </div>
+
+  <canvas id="wave" width="800" height="160" aria-label="Waveform preview"></canvas>
+
+  <h2>Presets</h2>
+  <div id="presets" class="row"></div>
+
+  <h2>Reference</h2>
+  <ul class="ref">
+    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration)</li>
+    <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
+    <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand</code></li>
+    <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
+  </ul>
+</main>
+<script src="synth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+const assert = require('assert');
+const { compile } = require('./synth.js');
+const ev = (s, t = 0) => compile(s)({ t, sr: 44100, d: 1 });
+const near = (a, b) => assert(Math.abs(a - b) < 1e-9, a + ' != ' + b);
+near(ev('1+2*3'), 7); near(ev('(1+2)*3'), 9); near(ev('2^3^2'), 512); near(ev('2**3'), 8);
+near(ev('-2^2'), -4); near(ev('sin(pi/2)'), 1); near(ev('pow(2,10)'), 1024);
+near(ev('t*2', 0.5), 1); near(ev('5 % 3'), 2); near(ev('1 < 2'), 1); near(ev('saw(0.25)'), -0.5);
+near(ev('max(1,2,3)'), 3); near(ev('1e2 + .5'), 100.5);
+for (const bad of ['', '1+', 'foo(1)', 'x', '(1', '1 $ 2', 'sin()']) assert.throws(() => ev(bad), bad);
+console.log('ok');
