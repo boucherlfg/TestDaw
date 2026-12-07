@@ -136,15 +136,16 @@
     $('fnEmpty').hidden = defs.length > 0;
     defs.forEach((d, i) => {
       const li = document.createElement('li');
-      const code = document.createElement('code'); code.textContent = d.sig + ' = ' + d.code;
-      const box = document.createElement('span');
-      const ed = document.createElement('button'); ed.textContent = 'Edit'; ed.onclick = () => openNew(i);
-      const del = document.createElement('button'); del.textContent = 'Delete'; del.onclick = () => {
+      const code = document.createElement('button'); code.className = 'fnitem'; code.title = 'Click to edit';
+      code.textContent = d.sig + ' = ' + d.code; code.onclick = () => openNew(i);
+      const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Delete ' + defName(d)); del.title = 'Delete';
+      del.onclick = () => {
         const rest = defs.filter((_, j) => j !== i);
         try { MathSynth.compile(program(rest, '0')); } catch (e) { alert('Cannot delete: ' + e.message); return; }
         defs = rest; saveDefs(); renderList(); safe();
       };
-      box.append(ed, ' ', del); li.append(code, box); ul.appendChild(li);
+      li.append(code, del); ul.appendChild(li);
     });
   }
   function openNew(i) {

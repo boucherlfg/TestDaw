@@ -35,5 +35,5 @@ button.x:hover{color:var(--fg)}
 .err{color:var(--err);min-height:1.5em;font-size:.9rem;margin-top:.4rem}
 .fnlist{list-style:none;padding:0;margin:1rem 0 0;max-height:50vh;overflow:auto}
 .fnlist li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid #2d3242}
-.fnlist code{word-break:break-all;background:none;padding:0}
-.fnlist button{min-height:36px;padding:.3rem .7rem;font-size:.9rem}
+.fnlist button.fnitem{flex:1;min-width:0;text-align:left;background:none;border:none;border-radius:6px;padding:.4rem .5rem;font:.95rem ui-monospace,Menlo,Consolas,monospace;word-break:break-all;min-height:36px}
+.fnlist button.fnitem:hover{background:#232736}
