@@ -87,12 +87,17 @@
       if (t.k === 'id') {
         if (isOp('(')) {
           const uf = scope.funcs[t.v], fn = uf ? null : FUNCS[t.v];
-          if (!uf && !fn) throw new Error('Unknown function "' + t.v + '"');
+          if (!uf && !fn) {
+            const mine = Object.keys(scope.funcs);
+            const near = mine.find(n => n.toLowerCase() === t.v.toLowerCase());
+            throw new Error('Unknown function "' + t.v + '"' + (near ? ' (did you mean "' + near + '"?)' : mine.length ? ' (your functions: ' + mine.join(', ') + ')' : ''));
+          }
           p++;
           const args = [];
           if (!isOp(')')) { do { args.push(cmp()); } while (isOp(',') && p++); }
           expect(')');
           if (uf) {
+            if (scope.uses) scope.uses.add(t.v);
             if (args.length !== uf.arity) throw new Error(t.v + '() takes ' + uf.arity + ' argument(s), got ' + args.length);
             return c => uf.call(c, args.map(a => a(c)));
           }
@@ -106,7 +111,7 @@
         }
         const pi = scope.params.indexOf(t.v);
         if (pi >= 0) return c => c.l[pi];
-        if (scope.vars[t.v]) return scope.vars[t.v];
+        if (scope.vars[t.v]) { const ent = scope.vars[t.v]; if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); }
         if (t.v === 't') return c => c.t;
         if (t.v === 'sr') return c => c.sr;
         if (t.v === 'd') return c => c.d;
@@ -126,35 +131,56 @@
 
   // Program: statements separated by newlines or ';'. '#' starts a comment.
   //   name(a, b) = expr   defines a function     name = expr   defines a named value
-  // The last plain expression is the sound. Definitions can use earlier definitions only.
+  // The last plain expression is the sound. Definitions may use each other in any order,
+  // but not in a circle.
   function compile(program) {
     const scope = { funcs: {}, vars: {}, params: [] };
-    let main = null;
     const stmts = program.split('\n').map(l => l.replace(/#.*/, '')).join(';').split(';')
       .map(s => s.trim()).filter(Boolean);
+    const defs = [];
+    let mainSrc = null;
+    // pass 1: register every name
     for (const st of stmts) {
-      if (main) throw new Error('Put the final expression last (found extra statement after it)');
+      if (mainSrc !== null) throw new Error('Put the final expression last (found extra statement after it)');
       const m = DEF.exec(st);
-      if (!m) { main = compileExpr(st, scope); continue; }
+      if (!m) { mainSrc = st; continue; }
       const name = m[1];
       if (RESERVED.has(name)) throw new Error('"' + name + '" is a built-in name');
       if (scope.funcs[name] || scope.vars[name]) throw new Error('"' + name + '" is already defined');
-      if (m[2] === undefined) {
-        scope.vars[name] = compileExpr(m[3], { ...scope, params: [] });
-      } else {
-        const params = m[2].split(',').map(x => x.trim()).filter(x => x !== '' || m[2].trim() !== '');
+      let params = [];
+      if (m[2] !== undefined) {
+        params = m[2].split(',').map(x => x.trim()).filter(x => x !== '' || m[2].trim() !== '');
         const seen = new Set();
         for (const q of params) {
           if (!/^[A-Za-z_]\w*$/.test(q)) throw new Error('Bad parameter name in ' + name + '()');
           if (RESERVED.has(q) || seen.has(q)) throw new Error('Bad parameter "' + q + '" in ' + name + '()');
           seen.add(q);
         }
-        const body = compileExpr(m[3], { funcs: scope.funcs, vars: scope.vars, params });
-        scope.funcs[name] = { arity: params.length, call: (c, args) => body({ t: c.t, sr: c.sr, d: c.d, l: args }) };
+        scope.funcs[name] = { arity: params.length, call: null };
+      } else {
+        scope.vars[name] = { node: null };
       }
+      defs.push({ name, isFn: m[2] !== undefined, params, body: m[3], uses: new Set() });
     }
-    if (!main) throw new Error('Empty expression');
-    return main;
+    if (mainSrc === null) throw new Error('Empty expression');
+    // pass 2: compile bodies (all names are visible)
+    for (const d of defs) {
+      const node = compileExpr(d.body, { funcs: scope.funcs, vars: scope.vars, params: d.params, uses: d.uses });
+      if (d.isFn) scope.funcs[d.name].call = (c, args) => node({ t: c.t, sr: c.sr, d: c.d, l: args });
+      else scope.vars[d.name].node = node;
+    }
+    // reject circular definitions (they would never finish)
+    const byName = Object.fromEntries(defs.map(d => [d.name, d]));
+    const state = {};
+    const visit = (n, path) => {
+      if (state[n] === 2) return;
+      if (state[n] === 1) throw new Error('Circular definition: ' + path.slice(path.indexOf(n)).concat(n).join(' → '));
+      state[n] = 1;
+      for (const u of byName[n].uses) visit(u, path.concat(n));
+      state[n] = 2;
+    };
+    defs.forEach(d => visit(d.name, []));
+    return compileExpr(mainSrc, { funcs: scope.funcs, vars: scope.vars, params: [] });
   }
 
   root.MathSynth = { compile, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', ...Object.keys(CONSTS)] };
