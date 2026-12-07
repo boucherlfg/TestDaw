@@ -2,6 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const PRESETS = {
+    'Custom functions': '# define your own functions and values\nnote(n) = 440 * pow(2, n/12)\nosc(f) = sin(2*pi*f*t)\nenv(k) = exp(-k*mod(t, 0.5))\n0.4 * osc(note(floor(t*2)*3)) * env(5)',
     'A440 decay': '0.5 * sin(2*pi*440*t) * exp(-3*t)',
     'Chord': '0.25*(sin(2*pi*261.63*t)+sin(2*pi*329.63*t)+sin(2*pi*392*t))',
     'Siren': '0.5*sin(2*pi*(600+300*sin(2*pi*1.5*t))*t)',

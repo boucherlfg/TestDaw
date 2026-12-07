@@ -35,7 +35,8 @@
   }
 
   // Grammar: cmp > add > mul > unary > pow(right assoc) > primary
-  function compile(src) {
+  // scope: { funcs: {name: {arity, call(ctx,args)}}, vars: {name: node}, params: [names] }
+  function compileExpr(src, scope) {
     const toks = tokenize(src);
     if (!toks.length) throw new Error('Empty expression');
     let p = 0;
@@ -85,12 +86,16 @@
       if (t.k === 'op' && t.v === '(') { const e = cmp(); expect(')'); return e; }
       if (t.k === 'id') {
         if (isOp('(')) {
-          const fn = FUNCS[t.v];
-          if (!fn) throw new Error('Unknown function "' + t.v + '"');
+          const uf = scope.funcs[t.v], fn = uf ? null : FUNCS[t.v];
+          if (!uf && !fn) throw new Error('Unknown function "' + t.v + '"');
           p++;
           const args = [];
           if (!isOp(')')) { do { args.push(cmp()); } while (isOp(',') && p++); }
           expect(')');
+          if (uf) {
+            if (args.length !== uf.arity) throw new Error(t.v + '() takes ' + uf.arity + ' argument(s), got ' + args.length);
+            return c => uf.call(c, args.map(a => a(c)));
+          }
           if (fn.length && args.length < fn.length) throw new Error(t.v + '() needs ' + fn.length + ' argument(s)');
           switch (args.length) {
             case 0: return () => fn();
@@ -99,6 +104,9 @@
             default: return c => fn(...args.map(a => a(c)));
           }
         }
+        const pi = scope.params.indexOf(t.v);
+        if (pi >= 0) return c => c.l[pi];
+        if (scope.vars[t.v]) return scope.vars[t.v];
         if (t.v === 't') return c => c.t;
         if (t.v === 'sr') return c => c.sr;
         if (t.v === 'd') return c => c.d;
@@ -110,7 +118,43 @@
 
     const ast = cmp();
     if (p < toks.length) throw new Error('Unexpected "' + toks[p].v + '"');
-    return ast; // takes ctx {t, sr, d}
+    return ast; // takes ctx {t, sr, d, l}
+  }
+
+  const RESERVED = new Set(['t', 'sr', 'd', ...Object.keys(CONSTS), ...Object.keys(FUNCS)]);
+  const DEF = /^([A-Za-z_]\w*)\s*(?:\(([^)]*)\))?\s*=(?!=)\s*([\s\S]*)$/;
+
+  // Program: statements separated by newlines or ';'. '#' starts a comment.
+  //   name(a, b) = expr   defines a function     name = expr   defines a named value
+  // The last plain expression is the sound. Definitions can use earlier definitions only.
+  function compile(program) {
+    const scope = { funcs: {}, vars: {}, params: [] };
+    let main = null;
+    const stmts = program.split('\n').map(l => l.replace(/#.*/, '')).join(';').split(';')
+      .map(s => s.trim()).filter(Boolean);
+    for (const st of stmts) {
+      if (main) throw new Error('Put the final expression last (found extra statement after it)');
+      const m = DEF.exec(st);
+      if (!m) { main = compileExpr(st, scope); continue; }
+      const name = m[1];
+      if (RESERVED.has(name)) throw new Error('"' + name + '" is a built-in name');
+      if (scope.funcs[name] || scope.vars[name]) throw new Error('"' + name + '" is already defined');
+      if (m[2] === undefined) {
+        scope.vars[name] = compileExpr(m[3], { ...scope, params: [] });
+      } else {
+        const params = m[2].split(',').map(x => x.trim()).filter(x => x !== '' || m[2].trim() !== '');
+        const seen = new Set();
+        for (const q of params) {
+          if (!/^[A-Za-z_]\w*$/.test(q)) throw new Error('Bad parameter name in ' + name + '()');
+          if (RESERVED.has(q) || seen.has(q)) throw new Error('Bad parameter "' + q + '" in ' + name + '()');
+          seen.add(q);
+        }
+        const body = compileExpr(m[3], { funcs: scope.funcs, vars: scope.vars, params });
+        scope.funcs[name] = { arity: params.length, call: (c, args) => body({ t: c.t, sr: c.sr, d: c.d, l: args }) };
+      }
+    }
+    if (!main) throw new Error('Empty expression');
+    return main;
   }
 
   root.MathSynth = { compile };
