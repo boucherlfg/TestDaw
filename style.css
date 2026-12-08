@@ -37,3 +37,6 @@ button.x:hover{color:var(--fg)}
 .fnlist li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid #2d3242}
 .fnlist button.fnitem{flex:1;min-width:0;text-align:left;background:none;border:none;border-radius:6px;padding:.4rem .5rem;font:.95rem ui-monospace,Menlo,Consolas,monospace;word-break:break-all;min-height:36px}
 .fnlist button.fnitem:hover{background:#232736}
+
+.fnlist button.fnitem small{display:block;color:var(--mut);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fnlist button.fnitem b{font-family:system-ui,sans-serif}

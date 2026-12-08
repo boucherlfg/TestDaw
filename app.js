@@ -14,8 +14,8 @@
   const isFn = d => d.sig.includes('(');
 
   // ---- rendering ----
-  function render() {
-    const fn = MathSynth.compile(program(defs, expr.value));
+  function render(formula) {
+    const fn = MathSynth.compile(program(defs, formula));
     const d = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
     const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [] };
     for (let i = 0; i < n; i++) {
@@ -42,13 +42,13 @@
     }
     ctx2d.stroke();
   }
-  function safe() {
-    try { const d = render(); err.textContent = ''; draw(d); return d; }
-    catch (e) { err.textContent = e.message; return null; }
+  function safe(formula = expr.value, errEl = err) {
+    try { const d = render(formula); errEl.textContent = ''; draw(d); return d; }
+    catch (e) { errEl.textContent = e.message; return null; }
   }
   function stop() { if (src) { try { src.stop(); } catch (_) {} src.disconnect(); src = null; } }
-  function play() {
-    const data = safe(); if (!data) return;
+  function play(formula, errEl) {
+    const data = safe(formula, errEl); if (!data) return;
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
     stop();
@@ -124,6 +124,7 @@
   }
   attachAutocomplete(expr, $('ac'));
   attachAutocomplete($('code'), $('ac2'));
+  attachAutocomplete($('soundFormula'), $('ac3'));
 
   // ---- dialogs ----
   document.querySelectorAll('dialog').forEach(dlg => {
@@ -173,8 +174,56 @@
   $('addFn').onclick = addFn;
   [$('sig'), $('code')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) addFn(); }));
 
+  // ---- sounds: [{name, formula}] — all share the same functions ----
+  let sounds = [], soundEditing = -1;
+  try { sounds = JSON.parse(localStorage.getItem('mathsynth.sounds')) || []; } catch (_) {}
+  const saveSounds = () => { try { localStorage.setItem('mathsynth.sounds', JSON.stringify(sounds)); } catch (_) {} };
+
+  function renderSounds() {
+    const ul = $('soundList'); ul.innerHTML = '';
+    $('soundsEmpty').hidden = sounds.length > 0;
+    sounds.forEach((s, i) => {
+      const li = document.createElement('li');
+      const item = document.createElement('button'); item.className = 'fnitem'; item.title = 'Click to edit';
+      const nm = document.createElement('b'); nm.textContent = s.name;
+      const fm = document.createElement('small'); fm.textContent = s.formula;
+      item.append(nm, fm); item.onclick = () => openSound(i);
+      const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Delete ' + s.name); del.title = 'Delete';
+      del.onclick = () => { sounds.splice(i, 1); saveSounds(); renderSounds(); };
+      li.append(item, del); ul.appendChild(li);
+    });
+  }
+  function openSound(i) {
+    soundEditing = typeof i === 'number' ? i : -1;
+    const s = soundEditing >= 0 ? sounds[soundEditing] : null;
+    $('soundTitle').textContent = s ? 'Edit sound' : 'New sound';
+    $('saveSound').textContent = s ? 'Save' : 'Add';
+    $('soundName').value = s ? s.name : '';
+    $('soundFormula').value = s ? s.formula : expr.value;   // new sounds start from the main formula
+    $('soundErr').textContent = '';
+    $('soundDlg').showModal(); $(s ? 'soundFormula' : 'soundName').focus();
+  }
+  function saveSound() {
+    const name = $('soundName').value.trim(), formula = $('soundFormula').value.trim(), e = $('soundErr');
+    if (!name) { e.textContent = 'Give the sound a name'; return; }
+    if (!formula) { e.textContent = 'Formula is empty'; return; }
+    try { MathSynth.compile(program(defs, formula)); } catch (x) { e.textContent = x.message; return; }
+    if (soundEditing >= 0) sounds[soundEditing] = { name, formula }; else sounds.push({ name, formula });
+    saveSounds(); $('soundDlg').close(); renderSounds();
+  }
+  $('soundsBtn').onclick = () => { renderSounds(); $('soundsDlg').showModal(); };
+  $('newSound').onclick = () => openSound();
+  $('saveSound').onclick = saveSound;
+  $('playSound').onclick = () => play($('soundFormula').value, $('soundErr'));
+  $('useSound').onclick = () => {
+    const f = $('soundFormula').value.trim(); if (!f) return;
+    expr.value = f; $('soundDlg').close(); $('soundsDlg').close(); safe();
+  };
+  [$('soundName'), $('soundFormula')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) saveSound(); }));
+
   // ---- main controls ----
-  $('play').onclick = play;
+  $('play').onclick = () => play();
   $('stop').onclick = stop;
   $('download').onclick = () => {
     const d = safe(); if (!d) return;
@@ -183,7 +232,7 @@
   };
   $('loop').onchange = () => { if (src) src.loop = $('loop').checked; };
   $('vol').oninput = () => { if (gain) gain.gain.value = parseFloat($('vol').value); };
-  $('dur').onchange = safe;
+  $('dur').onchange = () => safe();
   let timer; expr.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(safe, 250); });
   expr.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) play(); });
 

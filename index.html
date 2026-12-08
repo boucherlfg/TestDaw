@@ -19,6 +19,7 @@
     </div>
     <button id="play" class="primary">▶ Play</button>
     <button id="fnBtn">ƒ Functions</button>
+    <button id="soundsBtn">♪ Sounds</button>
   </div>
   <div id="error" role="alert"></div>
 
@@ -49,6 +50,31 @@
   <ul id="fnList" class="fnlist"></ul>
   <p id="fnEmpty" class="sub">No functions yet.</p>
   <div class="row"><button id="newFn" class="primary">+ New function</button></div>
+</dialog>
+
+<dialog id="soundsDlg" aria-labelledby="soundsTitle">
+  <header><h2 id="soundsTitle">Sounds</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <ul id="soundList" class="fnlist"></ul>
+  <p id="soundsEmpty" class="sub">No sounds yet.</p>
+  <div class="row"><button id="newSound" class="primary">+ New</button></div>
+</dialog>
+
+<dialog id="soundDlg" aria-labelledby="soundTitle">
+  <header><h2 id="soundTitle">New sound</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <label for="soundName">Name</label>
+  <input id="soundName" type="text" spellcheck="false" autocomplete="off" placeholder="my sound">
+  <label for="soundFormula">Formula</label>
+  <div class="ac-wrap">
+    <input id="soundFormula" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="0.5 * sin(2*pi*440*t)">
+    <ul id="ac3" class="ac" role="listbox" hidden></ul>
+  </div>
+  <div id="soundErr" role="alert" class="err"></div>
+  <div class="row">
+    <button id="saveSound" class="primary">Add</button>
+    <button id="playSound">▶ Play</button>
+    <button id="useSound">Use on main page</button>
+  </div>
+  <p class="sub">Functions you define are shared by all sounds.</p>
 </dialog>
 
 <dialog id="newDlg" aria-labelledby="newTitle">
