@@ -13,11 +13,12 @@
   const defName = d => d.sig.split('(')[0].trim();
   const isFn = d => d.sig.includes('(');
 
-  // n and bpm are now built-in variables: drop older user definitions with those names
-  const clashing = defs.filter(d => ['n', 'bpm'].includes(defName(d)));
+  // names added to the language later (n, bpm, spb, tone...) can't also be user definitions: drop older clashes
+  const taken = new Set([...MathSynth.builtins, ...MathSynth.constants]);
+  const clashing = defs.filter(d => taken.has(defName(d)));
   if (clashing.length) {
     defs = defs.filter(d => !clashing.includes(d)); saveDefs();
-    setTimeout(() => alert('"n" and "bpm" are now built-in variables, so these definitions were removed: ' + clashing.map(d => d.sig + ' = ' + d.code).join('; ')), 0);
+    setTimeout(() => alert('These names are now built in, so your definitions were removed: ' + clashing.map(d => d.sig + ' = ' + d.code).join('; ')), 0);
   }
 
   // ---- song: {bpm, tracks:[{name, soundId, notes}]} ----

@@ -58,11 +58,12 @@
 
   <h2>Reference</h2>
   <ul class="ref">
-    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration), <code>n</code> (pitch in semitones, 0 = A4), <code>bpm</code> (song tempo)</li>
+    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration), <code>n</code> (pitch in semitones, 0 = A4), <code>bpm</code> (song tempo), <code>spb</code> (seconds per beat, = 60/bpm)</li>
     <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
     <li><b>Condition:</b> <code>cond ? a : b</code> gives <code>a</code> if <code>cond</code> is non-zero, else <code>b</code>; only the chosen side is evaluated. It has the lowest precedence and can be nested: <code>t &lt; 1 ? 0 : t &lt; 2 ? 1 : 2</code>.</li>
     <li><b>Lazy logic:</b> <code>a &amp; b</code> gives <code>b</code> if <code>a</code> is non-zero, else 0 (and <code>b</code> is not evaluated). <code>a | b</code> gives <code>a</code> if it is non-zero, else <code>b</code>. <code>&amp;&amp;</code> and <code>||</code> also work.</li>
-    <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand</code></li>
+    <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand tone</code></li>
+    <li><b>Tone:</b> <code>tone(n)</code> is <code>2*pi*frequency</code> of the note <code>n</code> semitones from A4 (440 Hz), so <code>sin(tone(n)*t)</code> plays the note. <code>tone(0)</code> = A4, <code>tone(-1)</code> = G#4, <code>tone(12)</code> = A5.</li>
     <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
     <li><b>Functions as values:</b> pass a function by name and call it through a parameter: <code>apply(f, x) = f(x)</code>, then <code>apply(sin, t)</code>. A named value can alias one: <code>wave = sin</code>, then <code>wave(2*pi*440*t)</code>.</li>
     <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order, but not in a circle.</li>

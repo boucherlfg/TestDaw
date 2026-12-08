@@ -12,6 +12,8 @@
     clamp: (x, a, b) => Math.min(b, Math.max(a, x)),
     mix: (a, b, k) => a + (b - a) * k,
     rand: () => Math.random() * 2 - 1,
+    // tone(n): angular frequency 2*pi*f of the note n semitones from A4 (440 Hz), so sin(tone(n)*t) plays it
+    tone: n => 2 * Math.PI * 440 * Math.pow(2, n / 12),
     saw: x => 2 * fract(x) - 1,
     square: x => (fract(x) < 0.5 ? 1 : -1),
     tri: x => 4 * Math.abs(fract(x) - 0.5) - 1,
@@ -155,6 +157,7 @@
         if (t.v === 'd') return c => c.d;
         if (t.v === 'n') return c => c.n;
         if (t.v === 'bpm') return c => c.bpm;
+        if (t.v === 'spb') return c => 60 / c.bpm;
         if (t.v in CONSTS) { const v = CONSTS[t.v]; return () => v; }
         if (scope.funcs[t.v]) {
           const uf = scope.funcs[t.v]; if (scope.uses) scope.uses.add(t.v);
@@ -173,8 +176,9 @@
   }
 
   // Parameters may shadow n and bpm (so older functions like note(n) keep working); other names are reserved.
-  const RESERVED_PARAM = new Set(['t', 'sr', 'd', ...Object.keys(CONSTS), ...Object.keys(FUNCS)]);
-  const RESERVED = new Set([...RESERVED_PARAM, 'n', 'bpm']);
+  const SHADOWABLE = new Set(['n', 'bpm', 'spb', 'tone']);
+  const RESERVED_PARAM = new Set(['t', 'sr', 'd', ...Object.keys(CONSTS), ...Object.keys(FUNCS)].filter(k => !SHADOWABLE.has(k)));
+  const RESERVED = new Set([...RESERVED_PARAM, ...SHADOWABLE]);
   const DEF = /^([A-Za-z_]\w*)\s*(?:\(([^)]*)\))?\s*=(?!=)\s*([\s\S]*)$/;
 
   // Program: statements separated by newlines or ';'. '#' starts a comment.
@@ -251,6 +255,6 @@
     return out;
   }
 
-  root.MathSynth = { compile, parseNotes, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', 'n', 'bpm', ...Object.keys(CONSTS)] };
+  root.MathSynth = { compile, parseNotes, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', 'n', 'bpm', 'spb', ...Object.keys(CONSTS)] };
   if (typeof module !== 'undefined') module.exports = root.MathSynth;
 })(typeof window !== 'undefined' ? window : globalThis);

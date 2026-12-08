@@ -46,6 +46,15 @@ near(ev('f(x)=x+n+bpm\nf(1)', 0, 2, 100), 103);              // n and bpm reach 
 near(ev('note(n)=n*2\nnote(5)', 0, 99), 10);                  // a parameter may shadow n
 assert.throws(() => ev('bpm = 120\n1'), /built-in/);
 assert.throws(() => ev('n = 1\n1'), /built-in/);
+// tone() and spb
+near(ev('tone(0)'), 2 * Math.PI * 440); near(ev('tone(12)'), 2 * Math.PI * 880); near(ev('tone(-12)'), 2 * Math.PI * 220);
+near(ev('tone(n)', 0, 7), 2 * Math.PI * 440 * Math.pow(2, 7 / 12));
+near(ev('sin(tone(0)*t)', 1 / 1760), 1);                        // quarter period of 440 Hz
+near(ev('spb', 0, 0, 120), 0.5); near(ev('spb', 0, 0, 60), 1); near(ev('f()=spb\nf()', 0, 0, 90), 60 / 90);
+near(ev('g(tone)=tone+1\ng(2)'), 3);                           // may be shadowed by a parameter
+near(ev('h(spb)=spb*2\nh(4)'), 8);
+assert.throws(() => ev('spb = 1\n1'), /built-in/);
+assert.throws(() => ev('tone(x) = x\n1'), /built-in/);
 // note parsing
 const pn = require('./synth.js').parseNotes;
 const eq = (a, b) => assert.deepStrictEqual(a, b);
