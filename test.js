@@ -15,6 +15,22 @@ near(ev('v=w+1; w=2\nv'), 3);
 assert.throws(() => ev('f(x)=g(x)\ng(x)=f(x)\n1'), /Circular/);
 assert.throws(() => ev('f(x)=f(x)\n1'), /Circular/);
 assert.throws(() => ev('Note(n)=n\nnote(1)'), /did you mean "Note"/);
+near(ev('1 & 5'), 5); near(ev('0 & 5'), 0); near(ev('0 | 5'), 5); near(ev('3 | 5'), 3); near(ev('1 && 0 || 7'), 7);
+near(ev('(t > 1) & 2 | 3', 0), 3); near(ev('(t > 1) & 2 | 3', 2), 2);
+near(ev('1 < 2 & 2 < 3'), 2 < 3 ? 1 : 0);
+// laziness: rec never terminates unless the right side is skipped
+near(ev('f(x) = 0 & x(1)\nf(2)'), 0);          // x(1) would throw if evaluated
+near(ev('f(x) = 4 | x(1)\nf(2)'), 4);
+assert.throws(() => ev('f(x) = 1 & x(1)\nf(2)'), /not a function/);
+near(ev('apply(f, x) = f(x)\napply(sin, pi/2)'), 1);
+near(ev('dbl(x)=x*2\napply(f, x) = f(x)\napply(dbl, 4)'), 8);
+near(ev('wave = sin\nwave(pi/2)'), 1);
+near(ev('dbl(x)=x*2\ng = dbl\ng(5)'), 10);
+near(ev('twice(f, x) = f(f(x))\ninc(x)=x+1\ntwice(inc, 1)'), 3);
+near(ev('sum2(f, a, b) = f(a) + f(b)\nsum2(abs, -1, -2)'), 3);
+assert(Number.isNaN(ev('sin + 1')));
+assert.throws(() => ev('f(x)=x(1)\nf(2)'), /not a function/);
+assert.throws(() => ev('apply(f, x) = f(x)\napply(pow, 2)'), /needs 2/);
 for (const bad of ['f(x)=x\nf(1,2)','f(x)=f(x)\n1','sin=3\n1','f(x,x)=x\n1','f(x)=x','1\n2','f(x)=y\n1']) assert.throws(() => ev(bad), bad);
 for (const bad of ['', '1+', 'foo(1)', 'x', '(1', '1 $ 2', 'sin()']) assert.throws(() => ev(bad), bad);
 console.log('ok');

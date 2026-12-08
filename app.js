@@ -21,6 +21,7 @@
     for (let i = 0; i < n; i++) {
       c.t = i / SR;
       const v = fn(c);
+      if (i === 0 && typeof v !== 'number') throw new Error('The formula gives a function, not a number: call it, e.g. f(t)');
       data[i] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
     }
     return data;

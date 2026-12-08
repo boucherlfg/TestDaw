@@ -16,10 +16,14 @@
     square: x => (fract(x) < 0.5 ? 1 : -1),
     tri: x => 4 * Math.abs(fract(x) - 0.5) - 1,
   };
+  // A function used as a value. Arithmetic on it gives NaN (valueOf) instead of string junk.
+  const fnValue = (name, arity, call) => ({ isFn: true, name, arity, call, valueOf: () => NaN });
+  const builtinValue = name => { const f = FUNCS[name]; return fnValue(name, f.length, (c, a) => f(...a)); };
+  const truthy = v => { const n = +v; return n !== 0 && n === n; };
   const CONSTS = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
 
   function tokenize(s) {
-    const out = [], re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|<=|>=|==|!=|[-+*\/%^(),<>]))/y;
+    const out = [], re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|&&|\|\||<=|>=|==|!=|[-+*\/%^(),<>&|]))/y;
     let i = 0;
     while (i < s.length) {
       if (/^\s*$/.test(s.slice(i))) break;
@@ -29,12 +33,12 @@
       i = re.lastIndex;
       if (m[1] !== undefined) out.push({ k: 'num', v: parseFloat(m[1]) });
       else if (m[2] !== undefined) out.push({ k: 'id', v: m[2] });
-      else out.push({ k: 'op', v: m[3] === '**' ? '^' : m[3] });
+      else out.push({ k: 'op', v: m[3] === '**' ? '^' : m[3] === '&&' ? '&' : m[3] === '||' ? '|' : m[3] });
     }
     return out;
   }
 
-  // Grammar: cmp > add > mul > unary > pow(right assoc) > primary
+  // Grammar: or > and > cmp > add > mul > unary > pow(right assoc) > primary
   // scope: { funcs: {name: {arity, call(ctx,args)}}, vars: {name: node}, params: [names] }
   function compileExpr(src, scope) {
     const toks = tokenize(src);
@@ -43,6 +47,18 @@
     const peek = () => toks[p], isOp = v => toks[p] && toks[p].k === 'op' && toks[p].v === v;
     const expect = v => { if (!isOp(v)) throw new Error('Expected "' + v + '"'); p++; };
 
+    // Lazy logic: `a & b` is a ? b : 0 (b only evaluated if a is non-zero);
+    // `a | b` is a ? a : b (b only evaluated if a is zero). They return values, not just 0/1.
+    function or() {
+      let l = and();
+      while (isOp('|')) { p++; const a = l, b = and(); l = c => { const x = a(c); return truthy(x) ? x : b(c); }; }
+      return l;
+    }
+    function and() {
+      let l = cmp();
+      while (isOp('&')) { p++; const a = l, b = cmp(); l = c => (truthy(a(c)) ? b(c) : 0); }
+      return l;
+    }
     function cmp() {
       let l = add();
       while (toks[p] && toks[p].k === 'op' && ['<', '>', '<=', '>=', '==', '!='].includes(toks[p].v)) {
@@ -83,8 +99,24 @@
       if (!t) throw new Error('Unexpected end of expression');
       p++;
       if (t.k === 'num') { const v = t.v; return () => v; }
-      if (t.k === 'op' && t.v === '(') { const e = cmp(); expect(')'); return e; }
+      if (t.k === 'op' && t.v === '(') { const e = or(); expect(')'); return e; }
       if (t.k === 'id') {
+        const pIdx = scope.params.indexOf(t.v);
+        if (isOp('(') && (pIdx >= 0 || scope.vars[t.v])) {
+          // calling a variable that holds a function
+          p++;
+          const args = [];
+          if (!isOp(')')) { do { args.push(or()); } while (isOp(',') && p++); }
+          expect(')');
+          const getF = pIdx >= 0 ? c => c.l[pIdx] : (ent => { if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); })(scope.vars[t.v]);
+          const name = t.v;
+          return c => {
+            const f = getF(c);
+            if (!f || !f.isFn) throw new Error('"' + name + '" is not a function');
+            if (args.length < f.arity) throw new Error(name + '() needs ' + f.arity + ' argument(s)');
+            return f.call(c, args.map(a => a(c)));
+          };
+        }
         if (isOp('(')) {
           const uf = scope.funcs[t.v], fn = uf ? null : FUNCS[t.v];
           if (!uf && !fn) {
@@ -94,7 +126,7 @@
           }
           p++;
           const args = [];
-          if (!isOp(')')) { do { args.push(cmp()); } while (isOp(',') && p++); }
+          if (!isOp(')')) { do { args.push(or()); } while (isOp(',') && p++); }
           expect(')');
           if (uf) {
             if (scope.uses) scope.uses.add(t.v);
@@ -109,19 +141,24 @@
             default: return c => fn(...args.map(a => a(c)));
           }
         }
-        const pi = scope.params.indexOf(t.v);
-        if (pi >= 0) return c => c.l[pi];
+        if (pIdx >= 0) return c => c.l[pIdx];
         if (scope.vars[t.v]) { const ent = scope.vars[t.v]; if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); }
         if (t.v === 't') return c => c.t;
         if (t.v === 'sr') return c => c.sr;
         if (t.v === 'd') return c => c.d;
         if (t.v in CONSTS) { const v = CONSTS[t.v]; return () => v; }
+        if (scope.funcs[t.v]) {
+          const uf = scope.funcs[t.v]; if (scope.uses) scope.uses.add(t.v);
+          const val = fnValue(t.v, uf.arity, (c, a) => uf.call(c, a));
+          return () => val;
+        }
+        if (FUNCS[t.v]) { const val = builtinValue(t.v); return () => val; }
         throw new Error('Unknown variable "' + t.v + '"');
       }
       throw new Error('Unexpected "' + t.v + '"');
     }
 
-    const ast = cmp();
+    const ast = or();
     if (p < toks.length) throw new Error('Unexpected "' + toks[p].v + '"');
     return ast; // takes ctx {t, sr, d, l}
   }
