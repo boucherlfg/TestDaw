@@ -12,8 +12,6 @@ near(ev('# c\nsq(x)=x*x; two()=2\nsq(two()+1)'), 9);
 near(ev('a(x)=x+1\nb(x)=a(x)*2\nb(1)'), 4);
 near(ev('b(x)=a(x)*2\na(x)=x+1\nb(1)'), 4);
 near(ev('v=w+1; w=2\nv'), 3);
-assert.throws(() => ev('f(x)=g(x)\ng(x)=f(x)\n1'), /Circular/);
-assert.throws(() => ev('f(x)=f(x)\n1'), /Circular/);
 assert.throws(() => ev('Note(n)=n\nnote(1)'), /did you mean "Note"/);
 near(ev('1 & 5'), 5); near(ev('0 & 5'), 0); near(ev('0 | 5'), 5); near(ev('3 | 5'), 3); near(ev('1 && 0 || 7'), 7);
 near(ev('(t > 1) & 2 | 3', 0), 3); near(ev('(t > 1) & 2 | 3', 2), 2);
@@ -40,6 +38,22 @@ near(ev('g(n) = n > 0 ? n + 1 : 0\ng(2)'), 3);
 near(ev('max(1 ? 2 : 3, 0 ? 9 : 4)'), 4);
 assert.throws(() => ev('1 ? 2'), /Expected ":"/);
 assert.throws(() => ev('1 ? : 2'), /./);
+// recursion + lazy arguments
+near(ev('fact(n) = n <= 1 ? 1 : n * fact(n-1)\nfact(5)'), 120);
+near(ev('fib(n) = n < 2 ? n : fib(n-1) + fib(n-2)\nfib(10)'), 55);
+near(ev('ev(n) = n == 0 ? 1 : od(n-1)\nod(n) = n == 0 ? 0 : ev(n-1)\nev(10)'), 1);
+near(ev('ev(n) = n == 0 ? 1 : od(n-1)\nod(n) = n == 0 ? 0 : ev(n-1)\nev(7)'), 0);
+near(ev('harm(k, x) = k < 1 ? 0 : sin(x*k)/k + harm(k-1, x)\nharm(3, pi/2)'), 1 + 0 + (-1) / 3);
+// user-defined control flow only works with lazy arguments
+near(ev('myif(c, a, b) = c ? a : b\nfact(n) = myif(n <= 1, 1, n * fact(n-1))\nfact(5)'), 120);
+near(ev('k(a, b) = a\nf(x) = k(1, x(1))\nf(2)'), 1);   // x(1) would throw if the unused argument were evaluated
+near(ev('g(r) = r - r\ng(rand())'), 0);                          // evaluated once, then cached
+near(ev('a = 1 ? 5 : a\na'), 5);
+assert.throws(() => ev('f(x) = f(x)\nf(1)'), /Recursion too deep/);
+assert.throws(() => ev('f(x) = f(x+1) + 1\nf(1)'), /Recursion too deep/);
+assert.throws(() => ev('a = a + 1\na'), /Recursion too deep/);
+assert.throws(() => ev('f(n) = n < 1 ? 0 : f(n-1) + f(n-1)\nf(40)'), /Too many calls/);
+near(ev('f(x) = f(x)\n1'), 1);                                  // fine until it is actually called
 // n (pitch, 0 = A4) and bpm
 near(ev('440*pow(2, n/12)', 0, 0), 440); near(ev('440*pow(2, n/12)', 0, 12), 880); near(ev('bpm', 0, 0, 90), 90);
 near(ev('f(x)=x+n+bpm\nf(1)', 0, 2, 100), 103);              // n and bpm reach inside functions
@@ -64,6 +78,6 @@ eq(pn('C#4(1) Bb3 R(2)'), [{ n: -8, beats: 1 }, { n: -11, beats: 1 }, { n: null,
 eq(pn('A4 (1)\n B4(2),\nC4(1) // comment\nD4'), [{ n: 0, beats: 1 }, { n: 2, beats: 2 }, { n: -9, beats: 1 }, { n: -7, beats: 1 }]);
 eq(pn('  '), []);
 for (const bad of ['H4(1)', 'A(1)', 'A4(0)', 'A4(1', 'A4(x)', 'A4(1)(2)']) assert.throws(() => pn(bad), /Bad note|Duration/, bad);
-for (const bad of ['f(x)=x\nf(1,2)','f(x)=f(x)\n1','sin=3\n1','f(x,x)=x\n1','f(x)=x','1\n2','f(x)=y\n1']) assert.throws(() => ev(bad), bad);
+for (const bad of ['f(x)=x\nf(1,2)','sin=3\n1','f(x,x)=x\n1','f(x)=x','1\n2','f(x)=y\n1']) assert.throws(() => ev(bad), bad);
 for (const bad of ['', '1+', 'foo(1)', 'x', '(1', '1 $ 2', 'sin()']) assert.throws(() => ev(bad), bad);
 console.log('ok');

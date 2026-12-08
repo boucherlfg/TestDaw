@@ -20,7 +20,25 @@
   };
   // A function used as a value. Arithmetic on it gives NaN (valueOf) instead of string junk.
   const fnValue = (name, arity, call) => ({ isFn: true, name, arity, call, valueOf: () => NaN });
-  const builtinValue = name => { const f = FUNCS[name]; return fnValue(name, f.length, (c, a) => f(...a)); };
+  // Arguments to user functions are lazy (call-by-need): wrapped in a thunk, evaluated on first use, then cached.
+  const thunk = (f, c) => ({ th: true, f, c, v: undefined, done: false });
+  const force = x => {
+    if (x !== null && typeof x === 'object' && x.th) {
+      if (!x.done) { x.v = x.f(x.c); x.done = true; x.f = x.c = null; }
+      return x.v;
+    }
+    return x;
+  };
+  const builtinValue = name => { const f = FUNCS[name]; return fnValue(name, f.length, (c, a) => f(...a.map(force))); };
+  // Recursion is allowed; these limits turn runaway recursion into an error instead of freezing the page.
+  const MAX_DEPTH = 100, MAX_CALLS = 2000;
+  let depth = 0, calls = 0;
+  const guard = (name, run) => {
+    if (++calls > MAX_CALLS) throw new Error('Too many calls to ' + name + ' in one sample (limit ' + MAX_CALLS + '): is a base case missing?');
+    if (depth >= MAX_DEPTH) throw new Error('Recursion too deep in ' + name + ' (limit ' + MAX_DEPTH + '): is a base case missing?');
+    depth++;
+    try { return run(); } finally { depth--; }
+  };
   const truthy = v => { const n = +v; return n !== 0 && n === n; };
   const CONSTS = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
 
@@ -117,13 +135,13 @@
           const args = [];
           if (!isOp(')')) { do { args.push(ternary()); } while (isOp(',') && p++); }
           expect(')');
-          const getF = pIdx >= 0 ? c => c.l[pIdx] : (ent => { if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); })(scope.vars[t.v]);
+          const getF = pIdx >= 0 ? c => force(c.l[pIdx]) : (ent => { if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); })(scope.vars[t.v]);
           const name = t.v;
           return c => {
             const f = getF(c);
             if (!f || !f.isFn) throw new Error('"' + name + '" is not a function');
             if (args.length < f.arity) throw new Error(name + '() needs ' + f.arity + ' argument(s)');
-            return f.call(c, args.map(a => a(c)));
+            return f.call(c, args.map(a => thunk(a, c)));
           };
         }
         if (isOp('(')) {
@@ -140,7 +158,7 @@
           if (uf) {
             if (scope.uses) scope.uses.add(t.v);
             if (args.length !== uf.arity) throw new Error(t.v + '() takes ' + uf.arity + ' argument(s), got ' + args.length);
-            return c => uf.call(c, args.map(a => a(c)));
+            return c => uf.call(c, args.map(a => thunk(a, c)));
           }
           if (fn.length && args.length < fn.length) throw new Error(t.v + '() needs ' + fn.length + ' argument(s)');
           switch (args.length) {
@@ -150,7 +168,7 @@
             default: return c => fn(...args.map(a => a(c)));
           }
         }
-        if (pIdx >= 0) return c => c.l[pIdx];
+        if (pIdx >= 0) return c => force(c.l[pIdx]);
         if (scope.vars[t.v]) { const ent = scope.vars[t.v]; if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); }
         if (t.v === 't') return c => c.t;
         if (t.v === 'sr') return c => c.sr;
@@ -218,21 +236,11 @@
     // pass 2: compile bodies (all names are visible)
     for (const d of defs) {
       const node = compileExpr(d.body, { funcs: scope.funcs, vars: scope.vars, params: d.params, uses: d.uses });
-      if (d.isFn) scope.funcs[d.name].call = (c, args) => node({ t: c.t, sr: c.sr, d: c.d, n: c.n, bpm: c.bpm, l: args });
-      else scope.vars[d.name].node = node;
+      if (d.isFn) scope.funcs[d.name].call = (c, args) => guard(d.name + '()', () => node({ t: c.t, sr: c.sr, d: c.d, n: c.n, bpm: c.bpm, l: args }));
+      else scope.vars[d.name].node = c => guard(d.name, () => node(c));
     }
-    // reject circular definitions (they would never finish)
-    const byName = Object.fromEntries(defs.map(d => [d.name, d]));
-    const state = {};
-    const visit = (n, path) => {
-      if (state[n] === 2) return;
-      if (state[n] === 1) throw new Error('Circular definition: ' + path.slice(path.indexOf(n)).concat(n).join(' → '));
-      state[n] = 1;
-      for (const u of byName[n].uses) visit(u, path.concat(n));
-      state[n] = 2;
-    };
-    defs.forEach(d => visit(d.name, []));
-    return compileExpr(mainSrc, { funcs: scope.funcs, vars: scope.vars, params: [] });
+    const main = compileExpr(mainSrc, { funcs: scope.funcs, vars: scope.vars, params: [] });
+    return c => { depth = 0; calls = 0; return main(c); };   // each sample gets a fresh call budget
   }
 
   // Notes: "A4(1) C#3(0.5) Bb2 R(2)"  -> [{n: semitones from A4 (or null for a rest), beats}]

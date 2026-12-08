@@ -66,7 +66,7 @@
     <li><b>Tone:</b> <code>tone(n)</code> is <code>2*pi*frequency</code> of the note <code>n</code> semitones from A4 (440 Hz), so <code>sin(tone(n)*t)</code> plays the note. <code>tone(0)</code> = A4, <code>tone(-1)</code> = G#4, <code>tone(12)</code> = A5.</li>
     <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
     <li><b>Functions as values:</b> pass a function by name and call it through a parameter: <code>apply(f, x) = f(x)</code>, then <code>apply(sin, t)</code>. A named value can alias one: <code>wave = sin</code>, then <code>wave(2*pi*440*t)</code>.</li>
-    <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order, but not in a circle.</li>
+    <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order and can call themselves (recursion, e.g. <code>fact(n) = n &lt;= 1 ? 1 : n*fact(n-1)</code>). Arguments are lazy: they are only evaluated if used, so <code>myif(c, a, b) = c ? a : b</code> works. Runaway recursion stops with an error after 100 levels or 2000 calls per sample.</li>
   </ul>
   </div>
 </dialog>
