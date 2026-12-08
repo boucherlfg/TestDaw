@@ -29,7 +29,7 @@
   const saveSongs = () => { try { localStorage.setItem(SONGSKEY, JSON.stringify(songs)); } catch (_) {} };
   try {   // older versions kept a single song
     const old = JSON.parse(localStorage.getItem('mathsynth.song'));
-    if (old && Array.isArray(old.tracks) && old.tracks.length && !songs.length) { songs.push({ id: newId(), name: 'Song 1', bpm: old.bpm || 120, tracks: old.tracks }); saveSongs(); }
+    if (old && Array.isArray(old.tracks) && old.tracks.length && !songs.some(s => s.id === 'legacy')) { songs.push({ id: 'legacy', name: 'Song 1', bpm: old.bpm || 120, tracks: old.tracks }); saveSongs(); }
     localStorage.removeItem('mathsynth.song');
   } catch (_) {}
 
@@ -202,8 +202,10 @@
   // ---- sounds: [{name, formula, dur}] — all share the same functions ----
   let sounds = [], soundEditing = -1;
   try { sounds = JSON.parse(localStorage.getItem('mathsynth.sounds')) || []; } catch (_) {}
-  sounds.forEach(s => { if (!s.id) s.id = newId(); });
+  let idsAdded = false;
+  sounds.forEach(s => { if (!s.id) { s.id = newId(); idsAdded = true; } });
   const saveSounds = () => { try { localStorage.setItem('mathsynth.sounds', JSON.stringify(sounds)); } catch (_) {} };
+  if (idsAdded) saveSounds();   // otherwise ids change on every load and tracks lose their sound
   const DEFAULT_FORMULA = '0.5 * sin(2*pi*440*t) * exp(-3*t)';
 
   function renderSounds() {
@@ -316,20 +318,25 @@
   // song editor works on a copy; Save writes it back, the x discards it
   function openSong(i) {
     songEditing = typeof i === 'number' ? i : -1;
-    draft = songEditing >= 0 ? JSON.parse(JSON.stringify(songs[songEditing])) : { id: newId(), name: '', bpm: 120, tracks: [] };
+    draft = songEditing >= 0 ? JSON.parse(JSON.stringify(songs[songEditing])) : { id: newId(), name: '', bpm: 120, vol: 0.7, tracks: [] };
     $('songTitle').textContent = songEditing >= 0 ? 'Edit song' : 'New song';
     $('songName').value = draft.name; $('bpm').value = draft.bpm; previewBpm = draft.bpm;
+    $('svol').value = draft.vol === undefined ? 0.7 : draft.vol;
     $('songErr').textContent = '';
     renderTrackList();
     $('songDlg').showModal(); $('songDlg').scrollTop = 0;
     if (songEditing < 0) $('songName').focus();
   }
+  // every change is written to storage straight away (a new song is created on its first change)
+  function persistDraft() {
+    draft.name = $('songName').value.trim() || draft.name || 'Untitled song';
+    draft.bpm = clampBpm(); draft.vol = songVol();
+    if (songEditing >= 0) songs[songEditing] = draft; else { songs.push(draft); songEditing = songs.length - 1; }
+    saveSongs();
+  }
   function saveSong() {
-    const name = $('songName').value.trim();
-    if (!name) { $('songErr').textContent = 'Give the song a name'; $('songName').focus(); return; }
-    draft.name = name; draft.bpm = clampBpm();
-    if (songEditing >= 0) songs[songEditing] = draft; else songs.push(draft);
-    saveSongs(); $('songDlg').close(); renderSongs();
+    if (!$('songName').value.trim()) { $('songErr').textContent = 'Give the song a name'; $('songName').focus(); return; }
+    persistDraft(); $('songDlg').close();
   }
 
   // tracks of the song being edited
@@ -347,7 +354,7 @@
       item.append(nm, sm); item.onclick = () => openTrack(i);
       const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
       del.setAttribute('aria-label', 'Delete ' + tr.name); del.title = 'Delete';
-      del.onclick = () => { draft.tracks.splice(i, 1); renderTrackList(); };
+      del.onclick = () => { draft.tracks.splice(i, 1); renderTrackList(); persistDraft(); };
       li.append(item, del); ul.appendChild(li);
     });
   }
@@ -378,14 +385,16 @@
   function saveTrack() {
     const tr = readTrack(); if (!tr) return;
     if (trackEditing >= 0) draft.tracks[trackEditing] = tr; else draft.tracks.push(tr);
-    $('trackDlg').close(); $('songErr').textContent = ''; renderTrackList();
+    $('trackDlg').close(); $('songErr').textContent = ''; renderTrackList(); persistDraft();
   }
   const songVol = () => parseFloat($('svol').value);
   $('songBtn').onclick = () => { renderSongs(); $('songsDlg').showModal(); };
   $('newSong').onclick = () => openSong();
   $('saveSong').onclick = saveSong;
   $('songName').addEventListener('keydown', e => { if (e.key === 'Enter') saveSong(); });
-  $('bpm').onchange = () => { draft.bpm = clampBpm(); $('bpm').value = draft.bpm; previewBpm = draft.bpm; };
+  $('bpm').onchange = () => { draft.bpm = clampBpm(); $('bpm').value = draft.bpm; previewBpm = draft.bpm; persistDraft(); };
+  $('songName').addEventListener('change', persistDraft);
+  $('svol').addEventListener('change', persistDraft);
   $('newTrack').onclick = () => openTrack();
   $('saveTrack').onclick = saveTrack;
   $('playTrack').onclick = () => { const tr = readTrack(); if (!tr) return; const d = songAudio([tr], $('trackErr')); if (d) playBuffer(d, false, songVol()); };
@@ -394,7 +403,7 @@
   $('songStop').onclick = stop;
   $('songWav').onclick = () => { const d = songAudio(draft.tracks, $('songErr')); if (d) downloadWav(d, songVol(), 'song.wav'); };
   $('svol').oninput = () => { if (gain) gain.gain.value = songVol(); };
-  $('songDlg').addEventListener('close', stop);
+  $('songDlg').addEventListener('close', () => { stop(); renderSongs(); });
   $('trackDlg').addEventListener('close', stop);
 
   // ---- main controls ----
