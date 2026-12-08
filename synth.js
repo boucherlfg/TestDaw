@@ -23,7 +23,7 @@
   const CONSTS = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
 
   function tokenize(s) {
-    const out = [], re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|&&|\|\||<=|>=|==|!=|[-+*\/%^(),<>&|]))/y;
+    const out = [], re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\*\*|&&|\|\||<=|>=|==|!=|[-+*\/%^(),<>&|?:]))/y;
     let i = 0;
     while (i < s.length) {
       if (/^\s*$/.test(s.slice(i))) break;
@@ -38,7 +38,7 @@
     return out;
   }
 
-  // Grammar: or > and > cmp > add > mul > unary > pow(right assoc) > primary
+  // Grammar: ternary > or > and > cmp > add > mul > unary > pow(right assoc) > primary
   // scope: { funcs: {name: {arity, call(ctx,args)}}, vars: {name: node}, params: [names] }
   function compileExpr(src, scope) {
     const toks = tokenize(src);
@@ -49,6 +49,13 @@
 
     // Lazy logic: `a & b` is a ? b : 0 (b only evaluated if a is non-zero);
     // `a | b` is a ? a : b (b only evaluated if a is zero). They return values, not just 0/1.
+    // cond ? a : b — lazy, right-associative, lowest precedence
+    function ternary() {
+      const cond = or();
+      if (!isOp('?')) return cond;
+      p++; const a = ternary(); expect(':'); const b = ternary();
+      return c => (truthy(cond(c)) ? a(c) : b(c));
+    }
     function or() {
       let l = and();
       while (isOp('|')) { p++; const a = l, b = and(); l = c => { const x = a(c); return truthy(x) ? x : b(c); }; }
@@ -99,14 +106,14 @@
       if (!t) throw new Error('Unexpected end of expression');
       p++;
       if (t.k === 'num') { const v = t.v; return () => v; }
-      if (t.k === 'op' && t.v === '(') { const e = or(); expect(')'); return e; }
+      if (t.k === 'op' && t.v === '(') { const e = ternary(); expect(')'); return e; }
       if (t.k === 'id') {
         const pIdx = scope.params.indexOf(t.v);
         if (isOp('(') && (pIdx >= 0 || scope.vars[t.v])) {
           // calling a variable that holds a function
           p++;
           const args = [];
-          if (!isOp(')')) { do { args.push(or()); } while (isOp(',') && p++); }
+          if (!isOp(')')) { do { args.push(ternary()); } while (isOp(',') && p++); }
           expect(')');
           const getF = pIdx >= 0 ? c => c.l[pIdx] : (ent => { if (scope.uses) scope.uses.add(t.v); return c => ent.node(c); })(scope.vars[t.v]);
           const name = t.v;
@@ -126,7 +133,7 @@
           }
           p++;
           const args = [];
-          if (!isOp(')')) { do { args.push(or()); } while (isOp(',') && p++); }
+          if (!isOp(')')) { do { args.push(ternary()); } while (isOp(',') && p++); }
           expect(')');
           if (uf) {
             if (scope.uses) scope.uses.add(t.v);
@@ -158,7 +165,7 @@
       throw new Error('Unexpected "' + t.v + '"');
     }
 
-    const ast = or();
+    const ast = ternary();
     if (p < toks.length) throw new Error('Unexpected "' + toks[p].v + '"');
     return ast; // takes ctx {t, sr, d, l}
   }

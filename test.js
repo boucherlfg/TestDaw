@@ -31,6 +31,15 @@ near(ev('sum2(f, a, b) = f(a) + f(b)\nsum2(abs, -1, -2)'), 3);
 assert(Number.isNaN(ev('sin + 1')));
 assert.throws(() => ev('f(x)=x(1)\nf(2)'), /not a function/);
 assert.throws(() => ev('apply(f, x) = f(x)\napply(pow, 2)'), /needs 2/);
+near(ev('1 ? 2 : 3'), 2); near(ev('0 ? 2 : 3'), 3); near(ev('t > 1 ? 10 : 20', 2), 10);
+near(ev('0 ? 1 : 0 ? 2 : 3'), 3); near(ev('1 ? 0 ? 5 : 6 : 7'), 6);   // right-assoc / nesting
+near(ev('1 + (1 ? 2 : 3) * 2'), 5); near(ev('1 < 2 & 1 ? 8 : 9'), 8);
+near(ev('f(x) = 1 ? 7 : x(1)\nf(2)'), 7);      // lazy: unused branch not evaluated
+near(ev('f(x) = 0 ? x(1) : 7\nf(2)'), 7);
+near(ev('g(n) = n > 0 ? n + 1 : 0\ng(2)'), 3);
+near(ev('max(1 ? 2 : 3, 0 ? 9 : 4)'), 4);
+assert.throws(() => ev('1 ? 2'), /Expected ":"/);
+assert.throws(() => ev('1 ? : 2'), /./);
 for (const bad of ['f(x)=x\nf(1,2)','f(x)=f(x)\n1','sin=3\n1','f(x,x)=x\n1','f(x)=x','1\n2','f(x)=y\n1']) assert.throws(() => ev(bad), bad);
 for (const bad of ['', '1+', 'foo(1)', 'x', '(1', '1 $ 2', 'sin()']) assert.throws(() => ev(bad), bad);
 console.log('ok');
