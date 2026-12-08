@@ -124,12 +124,11 @@
   }
   attachAutocomplete(expr, $('ac'));
   attachAutocomplete($('code'), $('ac2'));
-  attachAutocomplete($('soundFormula'), $('ac3'));
 
   // ---- dialogs ----
   document.querySelectorAll('dialog').forEach(dlg => {
     dlg.querySelector('[data-close]').onclick = () => dlg.close();
-    dlg.addEventListener('mousedown', e => { if (e.target === dlg) dlg.close(); });
+    if (!dlg.classList.contains('page')) dlg.addEventListener('mousedown', e => { if (e.target === dlg) dlg.close(); });
   });
   let editing = -1;
 
@@ -174,10 +173,11 @@
   $('addFn').onclick = addFn;
   [$('sig'), $('code')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) addFn(); }));
 
-  // ---- sounds: [{name, formula}] — all share the same functions ----
+  // ---- sounds: [{name, formula, dur}] — all share the same functions ----
   let sounds = [], soundEditing = -1;
   try { sounds = JSON.parse(localStorage.getItem('mathsynth.sounds')) || []; } catch (_) {}
   const saveSounds = () => { try { localStorage.setItem('mathsynth.sounds', JSON.stringify(sounds)); } catch (_) {} };
+  const DEFAULT_FORMULA = '0.5 * sin(2*pi*440*t) * exp(-3*t)';
 
   function renderSounds() {
     const ul = $('soundList'); ul.innerHTML = '';
@@ -194,33 +194,33 @@
       li.append(item, del); ul.appendChild(li);
     });
   }
+  // the editor page: name + formula + play/controls (the old main page)
   function openSound(i) {
     soundEditing = typeof i === 'number' ? i : -1;
     const s = soundEditing >= 0 ? sounds[soundEditing] : null;
-    $('soundTitle').textContent = s ? 'Edit sound' : 'New sound';
-    $('saveSound').textContent = s ? 'Save' : 'Add';
+    $('editorTitle').textContent = s ? 'Edit sound' : 'New sound';
     $('soundName').value = s ? s.name : '';
-    $('soundFormula').value = s ? s.formula : expr.value;   // new sounds start from the main formula
-    $('soundErr').textContent = '';
-    $('soundDlg').showModal(); $(s ? 'soundFormula' : 'soundName').focus();
+    expr.value = s ? s.formula : DEFAULT_FORMULA;
+    $('dur').value = s && s.dur ? s.dur : 2;
+    $('editorDlg').showModal(); $('editorDlg').scrollTop = 0;
+    safe();
+    if (!s) $('soundName').focus();
   }
   function saveSound() {
-    const name = $('soundName').value.trim(), formula = $('soundFormula').value.trim(), e = $('soundErr');
-    if (!name) { e.textContent = 'Give the sound a name'; return; }
-    if (!formula) { e.textContent = 'Formula is empty'; return; }
-    try { MathSynth.compile(program(defs, formula)); } catch (x) { e.textContent = x.message; return; }
-    if (soundEditing >= 0) sounds[soundEditing] = { name, formula }; else sounds.push({ name, formula });
-    saveSounds(); $('soundDlg').close(); renderSounds();
+    const name = $('soundName').value.trim(), formula = expr.value.trim();
+    if (!name) { err.textContent = 'Give the sound a name'; $('soundName').focus(); return; }
+    if (!formula) { err.textContent = 'Formula is empty'; return; }
+    try { MathSynth.compile(program(defs, formula)); } catch (x) { err.textContent = x.message; return; }
+    const dur = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
+    const rec = { name, formula, dur };
+    if (soundEditing >= 0) sounds[soundEditing] = rec; else sounds.push(rec);
+    saveSounds(); $('editorDlg').close(); renderSounds();
   }
   $('soundsBtn').onclick = () => { renderSounds(); $('soundsDlg').showModal(); };
   $('newSound').onclick = () => openSound();
   $('saveSound').onclick = saveSound;
-  $('playSound').onclick = () => play($('soundFormula').value, $('soundErr'));
-  $('useSound').onclick = () => {
-    const f = $('soundFormula').value.trim(); if (!f) return;
-    expr.value = f; $('soundDlg').close(); $('soundsDlg').close(); safe();
-  };
-  [$('soundName'), $('soundFormula')].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) saveSound(); }));
+  $('soundName').addEventListener('keydown', e => { if (e.key === 'Enter') saveSound(); });
+  $('editorDlg').addEventListener('close', stop);
 
   // ---- main controls ----
   $('play').onclick = () => play();

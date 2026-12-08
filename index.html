@@ -8,41 +8,10 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<main class="home">
   <h1>MathSynth</h1>
-  <p class="sub">Write a formula of <code>t</code> (seconds). Output should stay between −1 and 1.</p>
-
-  <div class="formula">
-    <div class="ac-wrap">
-      <input id="expr" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Formula" value="0.5 * sin(2*pi*440*t) * exp(-3*t)">
-      <ul id="ac" class="ac" role="listbox" hidden></ul>
-    </div>
-    <button id="play" class="primary">▶ Play</button>
-    <button id="fnBtn">ƒ Functions</button>
-    <button id="soundsBtn">♪ Sounds</button>
-  </div>
-  <div id="error" role="alert"></div>
-
-  <div class="row">
-    <button id="stop">■ Stop</button>
-    <button id="download">⬇ WAV</button>
-    <label class="inline"><input type="checkbox" id="loop"> Loop</label>
-    <label class="inline">Duration <input type="number" id="dur" value="2" min="0.1" max="30" step="0.1"> s</label>
-    <label class="inline">Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></label>
-  </div>
-
-  <canvas id="wave" width="800" height="160" aria-label="Waveform preview"></canvas>
-
-  <h2>Reference</h2>
-  <ul class="ref">
-    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration)</li>
-    <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
-    <li><b>Lazy logic:</b> <code>a &amp; b</code> gives <code>b</code> if <code>a</code> is non-zero, else 0 (and <code>b</code> is not evaluated). <code>a | b</code> gives <code>a</code> if it is non-zero, else <code>b</code>. <code>&amp;&amp;</code> and <code>||</code> also work.</li>
-    <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand</code></li>
-    <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
-    <li><b>Functions as values:</b> pass a function by name and call it through a parameter: <code>apply(f, x) = f(x)</code>, then <code>apply(sin, t)</code>. A named value can alias one: <code>wave = sin</code>, then <code>wave(2*pi*440*t)</code>.</li>
-    <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order, but not in a circle.</li>
-  </ul>
+  <p class="sub">Make sound from math.</p>
+  <button id="soundsBtn" class="primary big">♪ Sounds</button>
 </main>
 
 <dialog id="fnDlg" aria-labelledby="fnTitle">
@@ -59,22 +28,45 @@
   <div class="row"><button id="newSound" class="primary">+ New</button></div>
 </dialog>
 
-<dialog id="soundDlg" aria-labelledby="soundTitle">
-  <header><h2 id="soundTitle">New sound</h2><button class="x" data-close aria-label="Close">×</button></header>
+<dialog id="editorDlg" class="page" aria-labelledby="editorTitle">
+  <div class="page-inner">
+  <header><h2 id="editorTitle">New sound</h2><button class="x" data-close aria-label="Close">×</button></header>
   <label for="soundName">Name</label>
   <input id="soundName" type="text" spellcheck="false" autocomplete="off" placeholder="my sound">
-  <label for="soundFormula">Formula</label>
-  <div class="ac-wrap">
-    <input id="soundFormula" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="0.5 * sin(2*pi*440*t)">
-    <ul id="ac3" class="ac" role="listbox" hidden></ul>
+  <label for="expr">Formula — a function of <code>t</code> (seconds), output between −1 and 1</label>
+  <div class="formula">
+    <div class="ac-wrap">
+      <input id="expr" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Formula" value="0.5 * sin(2*pi*440*t) * exp(-3*t)">
+      <ul id="ac" class="ac" role="listbox" hidden></ul>
+    </div>
+    <button id="play" class="primary">▶ Play</button>
+    <button id="fnBtn">ƒ Functions</button>
   </div>
-  <div id="soundErr" role="alert" class="err"></div>
+  <div id="error" role="alert"></div>
+
   <div class="row">
-    <button id="saveSound" class="primary">Add</button>
-    <button id="playSound">▶ Play</button>
-    <button id="useSound">Use on main page</button>
+    <button id="stop">■ Stop</button>
+    <button id="download">⬇ WAV</button>
+    <label class="inline"><input type="checkbox" id="loop"> Loop</label>
+    <label class="inline">Duration <input type="number" id="dur" value="2" min="0.1" max="30" step="0.1"> s</label>
+    <label class="inline">Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></label>
   </div>
-  <p class="sub">Functions you define are shared by all sounds.</p>
+
+  <canvas id="wave" width="800" height="160" aria-label="Waveform preview"></canvas>
+
+  <div class="row"><button id="saveSound" class="primary">Save</button></div>
+
+  <h2>Reference</h2>
+  <ul class="ref">
+    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration)</li>
+    <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
+    <li><b>Lazy logic:</b> <code>a &amp; b</code> gives <code>b</code> if <code>a</code> is non-zero, else 0 (and <code>b</code> is not evaluated). <code>a | b</code> gives <code>a</code> if it is non-zero, else <code>b</code>. <code>&amp;&amp;</code> and <code>||</code> also work.</li>
+    <li><b>Functions:</b> <code>sin cos tan asin acos atan atan2 sinh cosh tanh abs sqrt cbrt exp log log2 log10 pow min max floor ceil round trunc sign fract mod clamp mix rand</code></li>
+    <li><b>Handy:</b> <code>saw(x)</code>, <code>square(x)</code>, <code>tri(x)</code> take a phase in cycles, e.g. <code>saw(220*t)</code></li>
+    <li><b>Functions as values:</b> pass a function by name and call it through a parameter: <code>apply(f, x) = f(x)</code>, then <code>apply(sin, t)</code>. A named value can alias one: <code>wave = sin</code>, then <code>wave(2*pi*440*t)</code>.</li>
+    <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order, but not in a circle.</li>
+  </ul>
+  </div>
 </dialog>
 
 <dialog id="newDlg" aria-labelledby="newTitle">
