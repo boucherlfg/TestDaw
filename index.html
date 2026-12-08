@@ -11,7 +11,7 @@
 <main class="home">
   <h1>MathSynth</h1>
   <p class="sub">Make sound from math.</p>
-  <button id="soundsBtn" class="primary big">♪ Sounds</button>
+  <div class="row"><button id="soundsBtn" class="primary big">♪ Sounds</button><button id="songBtn" class="primary big">♫ Song</button></div>
 </main>
 
 <dialog id="fnDlg" aria-labelledby="fnTitle">
@@ -58,7 +58,7 @@
 
   <h2>Reference</h2>
   <ul class="ref">
-    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration)</li>
+    <li><b>Variables:</b> <code>t</code> time in seconds, <code>pi</code>, <code>e</code>, <code>tau</code>, <code>sr</code> (sample rate), <code>d</code> (duration), <code>n</code> (pitch in semitones, 0 = A4), <code>bpm</code> (song tempo)</li>
     <li><b>Operators:</b> <code>+ - * / % ^</code> (<code>**</code> also works), parentheses, comparisons <code>&lt; &gt; &lt;= &gt;= == !=</code> (give 1 or 0)</li>
     <li><b>Condition:</b> <code>cond ? a : b</code> gives <code>a</code> if <code>cond</code> is non-zero, else <code>b</code>; only the chosen side is evaluated. It has the lowest precedence and can be nested: <code>t &lt; 1 ? 0 : t &lt; 2 ? 1 : 2</code>.</li>
     <li><b>Lazy logic:</b> <code>a &amp; b</code> gives <code>b</code> if <code>a</code> is non-zero, else 0 (and <code>b</code> is not evaluated). <code>a | b</code> gives <code>a</code> if it is non-zero, else <code>b</code>. <code>&amp;&amp;</code> and <code>||</code> also work.</li>
@@ -67,6 +67,46 @@
     <li><b>Functions as values:</b> pass a function by name and call it through a parameter: <code>apply(f, x) = f(x)</code>, then <code>apply(sin, t)</code>. A named value can alias one: <code>wave = sin</code>, then <code>wave(2*pi*440*t)</code>.</li>
     <li><b>Your own:</b> use the Functions button to define e.g. <code>note(n)</code> = <code>440*pow(2, n/12)</code>, then write <code>sin(2*pi*note(3)*t)</code>. Functions can use each other in any order, but not in a circle.</li>
   </ul>
+  </div>
+</dialog>
+
+<dialog id="songDlg" class="page" aria-labelledby="songTitle">
+  <div class="page-inner">
+  <header><h2 id="songTitle">Song</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <label for="bpm">BPM (beats per minute)</label>
+  <input id="bpm" type="number" min="20" max="400" step="1" value="120">
+  <div class="row">
+    <button id="songPlay" class="primary">▶ Play</button>
+    <button id="songStop">■ Stop</button>
+    <button id="songWav">⬇ WAV</button>
+    <label class="inline">Volume <input type="range" id="svol" min="0" max="1" step="0.01" value="0.7"></label>
+  </div>
+  <div id="songErr" role="alert" class="err"></div>
+  <h2>Tracks</h2>
+  <ul id="trackList" class="fnlist"></ul>
+  <p id="tracksEmpty" class="sub">No tracks yet.</p>
+  <div class="row"><button id="newTrack" class="primary">+ New</button></div>
+  <ul class="ref">
+    <li>Each track plays its notes one after another using the sound you pick; all tracks start together.</li>
+    <li>In a sound, <code>n</code> is the note's height in semitones (0 = A4) and <code>bpm</code> is the song's tempo. <code>t</code> is the time since the note started and <code>d</code> its length in seconds, e.g. <code>sin(2*pi*440*pow(2, n/12)*t)</code>.</li>
+  </ul>
+  </div>
+</dialog>
+
+<dialog id="trackDlg" aria-labelledby="trackTitle">
+  <header><h2 id="trackTitle">New track</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <label for="trackName">Name</label>
+  <input id="trackName" type="text" spellcheck="false" autocomplete="off" placeholder="melody">
+  <label for="trackSound">Sound</label>
+  <select id="trackSound"></select>
+  <label for="trackNotes">Notes</label>
+  <textarea id="trackNotes" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="A4(1) B4(0.5) C3(2) R(1)"></textarea>
+  <p class="sub small">Note name + octave, duration in beats in parentheses (default 1). <code>R</code> is a rest, <code>#</code>/<code>b</code> sharp/flat, <code>//</code> comment.</p>
+  <div id="trackErr" role="alert" class="err"></div>
+  <div class="row">
+    <button id="saveTrack" class="primary">Save</button>
+    <button id="playTrack">▶ Play</button>
+    <button id="stopTrack">■ Stop</button>
   </div>
 </dialog>
 

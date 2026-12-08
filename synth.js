@@ -153,6 +153,8 @@
         if (t.v === 't') return c => c.t;
         if (t.v === 'sr') return c => c.sr;
         if (t.v === 'd') return c => c.d;
+        if (t.v === 'n') return c => c.n;
+        if (t.v === 'bpm') return c => c.bpm;
         if (t.v in CONSTS) { const v = CONSTS[t.v]; return () => v; }
         if (scope.funcs[t.v]) {
           const uf = scope.funcs[t.v]; if (scope.uses) scope.uses.add(t.v);
@@ -170,7 +172,9 @@
     return ast; // takes ctx {t, sr, d, l}
   }
 
-  const RESERVED = new Set(['t', 'sr', 'd', ...Object.keys(CONSTS), ...Object.keys(FUNCS)]);
+  // Parameters may shadow n and bpm (so older functions like note(n) keep working); other names are reserved.
+  const RESERVED_PARAM = new Set(['t', 'sr', 'd', ...Object.keys(CONSTS), ...Object.keys(FUNCS)]);
+  const RESERVED = new Set([...RESERVED_PARAM, 'n', 'bpm']);
   const DEF = /^([A-Za-z_]\w*)\s*(?:\(([^)]*)\))?\s*=(?!=)\s*([\s\S]*)$/;
 
   // Program: statements separated by newlines or ';'. '#' starts a comment.
@@ -197,7 +201,7 @@
         const seen = new Set();
         for (const q of params) {
           if (!/^[A-Za-z_]\w*$/.test(q)) throw new Error('Bad parameter name in ' + name + '()');
-          if (RESERVED.has(q) || seen.has(q)) throw new Error('Bad parameter "' + q + '" in ' + name + '()');
+          if (RESERVED_PARAM.has(q) || seen.has(q)) throw new Error('Bad parameter "' + q + '" in ' + name + '()');
           seen.add(q);
         }
         scope.funcs[name] = { arity: params.length, call: null };
@@ -210,7 +214,7 @@
     // pass 2: compile bodies (all names are visible)
     for (const d of defs) {
       const node = compileExpr(d.body, { funcs: scope.funcs, vars: scope.vars, params: d.params, uses: d.uses });
-      if (d.isFn) scope.funcs[d.name].call = (c, args) => node({ t: c.t, sr: c.sr, d: c.d, l: args });
+      if (d.isFn) scope.funcs[d.name].call = (c, args) => node({ t: c.t, sr: c.sr, d: c.d, n: c.n, bpm: c.bpm, l: args });
       else scope.vars[d.name].node = node;
     }
     // reject circular definitions (they would never finish)
@@ -227,6 +231,26 @@
     return compileExpr(mainSrc, { funcs: scope.funcs, vars: scope.vars, params: [] });
   }
 
-  root.MathSynth = { compile, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', ...Object.keys(CONSTS)] };
+  // Notes: "A4(1) C#3(0.5) Bb2 R(2)"  -> [{n: semitones from A4 (or null for a rest), beats}]
+  // The duration in parentheses is in beats (default 1); R is a rest. Commas and newlines also separate notes;
+  // '//' starts a comment that runs to the end of the line.
+  const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+  function parseNotes(text) {
+    const src = text.split('\n').map(l => l.replace(/(^|\s)\/\/.*/, '')).join(' ');
+    const toks = src.replace(/\s+\(/g, '(').split(/[\s,]+/).filter(Boolean);
+    const out = [];
+    for (const tk of toks) {
+      const m = /^(?:([A-Ga-g])([#b]?)(-?\d+)|[Rr])(?:\((\d*\.?\d+)\))?$/.exec(tk);
+      if (!m) throw new Error('Bad note "' + tk + '" - write e.g. A4(1) C#3(0.5) Bb2(2) R(1)');
+      const beats = m[4] === undefined ? 1 : parseFloat(m[4]);
+      if (!(beats > 0)) throw new Error('Duration must be above 0 in "' + tk + '"');
+      if (m[1] === undefined) { out.push({ n: null, beats }); continue; }
+      const midi = 12 * (parseInt(m[3], 10) + 1) + SEMI[m[1].toLowerCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+      out.push({ n: midi - 69, beats });
+    }
+    return out;
+  }
+
+  root.MathSynth = { compile, parseNotes, builtins: Object.keys(FUNCS), constants: ['t', 'sr', 'd', 'n', 'bpm', ...Object.keys(CONSTS)] };
   if (typeof module !== 'undefined') module.exports = root.MathSynth;
 })(typeof window !== 'undefined' ? window : globalThis);

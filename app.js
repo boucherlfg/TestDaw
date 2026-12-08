@@ -13,11 +13,25 @@
   const defName = d => d.sig.split('(')[0].trim();
   const isFn = d => d.sig.includes('(');
 
+  // n and bpm are now built-in variables: drop older user definitions with those names
+  const clashing = defs.filter(d => ['n', 'bpm'].includes(defName(d)));
+  if (clashing.length) {
+    defs = defs.filter(d => !clashing.includes(d)); saveDefs();
+    setTimeout(() => alert('"n" and "bpm" are now built-in variables, so these definitions were removed: ' + clashing.map(d => d.sig + ' = ' + d.code).join('; ')), 0);
+  }
+
+  // ---- song: {bpm, tracks:[{name, soundId, notes}]} ----
+  const SONGKEY = 'mathsynth.song';
+  let song = { bpm: 120, tracks: [] };
+  try { const s = JSON.parse(localStorage.getItem(SONGKEY)); if (s && Array.isArray(s.tracks)) song = { bpm: s.bpm || 120, tracks: s.tracks }; } catch (_) {}
+  const saveSong = () => { try { localStorage.setItem(SONGKEY, JSON.stringify(song)); } catch (_) {} };
+  const newId = () => Math.random().toString(36).slice(2, 10);
+
   // ---- rendering ----
   function render(formula) {
     const fn = MathSynth.compile(program(defs, formula));
     const d = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
-    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [] };
+    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [], n: 0, bpm: song.bpm };
     for (let i = 0; i < n; i++) {
       c.t = i / SR;
       const v = fn(c);
@@ -47,29 +61,35 @@
     catch (e) { errEl.textContent = e.message; return null; }
   }
   function stop() { if (src) { try { src.stop(); } catch (_) {} src.disconnect(); src = null; } }
-  function play(formula, errEl) {
-    const data = safe(formula, errEl); if (!data) return;
+  function playBuffer(data, loop, vol) {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
     stop();
     const buf = ac.createBuffer(1, data.length, SR);
     buf.copyToChannel(data, 0);
     gain = gain || ac.createGain();
-    gain.gain.value = parseFloat($('vol').value);
+    gain.gain.value = vol;
     gain.connect(ac.destination);
-    src = ac.createBufferSource(); src.buffer = buf; src.loop = $('loop').checked;
+    src = ac.createBufferSource(); src.buffer = buf; src.loop = loop;
     src.connect(gain); src.start();
   }
-  function wav(data) {
+  function play(formula, errEl) {
+    const data = safe(formula, errEl); if (!data) return;
+    playBuffer(data, $('loop').checked, parseFloat($('vol').value));
+  }
+  function wav(data, vol) {
     const b = new DataView(new ArrayBuffer(44 + data.length * 2));
     const s = (o, t) => [...t].forEach((ch, i) => b.setUint8(o + i, ch.charCodeAt(0)));
     s(0, 'RIFF'); b.setUint32(4, 36 + data.length * 2, true); s(8, 'WAVEfmt ');
     b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
     b.setUint32(24, SR, true); b.setUint32(28, SR * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
     s(36, 'data'); b.setUint32(40, data.length * 2, true);
-    const vol = parseFloat($('vol').value);
     data.forEach((v, i) => b.setInt16(44 + i * 2, Math.round(v * vol * 32767), true));
     return new Blob([b], { type: 'audio/wav' });
+  }
+  function downloadWav(data, vol, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(wav(data, vol)); a.download = name;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // ---- autocomplete ----
@@ -176,6 +196,7 @@
   // ---- sounds: [{name, formula, dur}] — all share the same functions ----
   let sounds = [], soundEditing = -1;
   try { sounds = JSON.parse(localStorage.getItem('mathsynth.sounds')) || []; } catch (_) {}
+  sounds.forEach(s => { if (!s.id) s.id = newId(); });
   const saveSounds = () => { try { localStorage.setItem('mathsynth.sounds', JSON.stringify(sounds)); } catch (_) {} };
   const DEFAULT_FORMULA = '0.5 * sin(2*pi*440*t) * exp(-3*t)';
 
@@ -212,7 +233,7 @@
     if (!formula) { err.textContent = 'Formula is empty'; return; }
     try { MathSynth.compile(program(defs, formula)); } catch (x) { err.textContent = x.message; return; }
     const dur = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
-    const rec = { name, formula, dur };
+    const rec = { id: soundEditing >= 0 ? sounds[soundEditing].id : newId(), name, formula, dur };
     if (soundEditing >= 0) sounds[soundEditing] = rec; else sounds.push(rec);
     saveSounds(); $('editorDlg').close(); renderSounds();
   }
@@ -222,13 +243,114 @@
   $('soundName').addEventListener('keydown', e => { if (e.key === 'Enter') saveSound(); });
   $('editorDlg').addEventListener('close', stop);
 
+  // ---- song page: tracks + notes ----
+  const clampBpm = () => Math.min(400, Math.max(20, parseFloat($('bpm').value) || 120));
+  function renderSongAudio(tracks, bpm) {
+    const secPerBeat = 60 / bpm, compiled = {}, jobs = [];
+    let total = 0;
+    for (const tr of tracks) {
+      const snd = sounds.find(s => s.id === tr.soundId);
+      if (!snd) throw new Error('Track "' + tr.name + '": pick a sound that exists');
+      if (!compiled[snd.id]) {
+        try { compiled[snd.id] = MathSynth.compile(program(defs, snd.formula)); }
+        catch (e) { throw new Error('Sound "' + snd.name + '": ' + e.message); }
+      }
+      let events;
+      try { events = MathSynth.parseNotes(tr.notes); } catch (e) { throw new Error('Track "' + tr.name + '": ' + e.message); }
+      let at = 0;
+      for (const ev of events) {
+        if (ev.n !== null) jobs.push({ fn: compiled[snd.id], start: at * secPerBeat, dur: ev.beats * secPerBeat, n: ev.n });
+        at += ev.beats;
+      }
+      total = Math.max(total, at * secPerBeat);
+    }
+    if (!jobs.length) throw new Error('Nothing to play yet: add a track with some notes');
+    if (total > 300) throw new Error('The song is longer than 5 minutes');
+    const out = new Float32Array(Math.ceil((total + 0.05) * SR));
+    for (const job of jobs) {
+      const i0 = Math.round(job.start * SR), cnt = Math.max(1, Math.round(job.dur * SR));
+      const fade = Math.min(Math.floor(0.01 * SR), Math.floor(cnt / 2));   // 10 ms fade-out avoids clicks
+      const c = { t: 0, sr: SR, d: job.dur, l: [], n: job.n, bpm };
+      for (let k = 0; k < cnt; k++) {
+        c.t = k / SR;
+        let v = job.fn(c);
+        if (k === 0 && typeof v !== 'number') throw new Error('A sound gives a function, not a number');
+        v = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
+        if (k >= cnt - fade) v *= (cnt - k) / fade;
+        out[i0 + k] += v;
+      }
+    }
+    let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 1) for (let i = 0; i < out.length; i++) out[i] /= peak;       // mixed tracks never clip
+    return out;
+  }
+  function renderTrackList() {
+    const ul = $('trackList'); ul.innerHTML = '';
+    $('tracksEmpty').hidden = song.tracks.length > 0;
+    song.tracks.forEach((tr, i) => {
+      const li = document.createElement('li');
+      const item = document.createElement('button'); item.className = 'fnitem'; item.title = 'Click to edit';
+      const snd = sounds.find(s => s.id === tr.soundId);
+      const nm = document.createElement('b'); nm.textContent = tr.name;
+      const sm = document.createElement('small'); sm.textContent = (snd ? snd.name : '(sound missing)') + ' · ' + tr.notes.replace(/\s+/g, ' ').trim();
+      item.append(nm, sm); item.onclick = () => openTrack(i);
+      const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Delete ' + tr.name); del.title = 'Delete';
+      del.onclick = () => { song.tracks.splice(i, 1); saveSong(); renderTrackList(); };
+      li.append(item, del); ul.appendChild(li);
+    });
+  }
+  let trackEditing = -1;
+  function openTrack(i) {
+    trackEditing = typeof i === 'number' ? i : -1;
+    const tr = trackEditing >= 0 ? song.tracks[trackEditing] : null;
+    $('trackTitle').textContent = tr ? 'Edit track' : 'New track';
+    $('trackName').value = tr ? tr.name : '';
+    $('trackNotes').value = tr ? tr.notes : '';
+    const sel = $('trackSound'); sel.innerHTML = '';
+    sounds.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+    if (!sounds.length) { const o = document.createElement('option'); o.textContent = 'No sounds yet - create one first'; o.disabled = true; sel.appendChild(o); }
+    if (tr && sounds.some(s => s.id === tr.soundId)) sel.value = tr.soundId;
+    $('trackErr').textContent = tr && !sounds.some(s => s.id === tr.soundId) ? 'The sound of this track was removed: pick another.' : '';
+    $('trackDlg').showModal(); if (!tr) $('trackName').focus();
+  }
+  function readTrack() {
+    const name = $('trackName').value.trim(), soundId = $('trackSound').value, notes = $('trackNotes').value;
+    const e = $('trackErr');
+    if (!name) { e.textContent = 'Give the track a name'; return null; }
+    if (!sounds.some(s => s.id === soundId)) { e.textContent = 'Pick a sound (create one in Sounds first)'; return null; }
+    try { MathSynth.parseNotes(notes); } catch (x) { e.textContent = x.message; return null; }
+    e.textContent = '';
+    return { name, soundId, notes };
+  }
+  function saveTrack() {
+    const tr = readTrack(); if (!tr) return;
+    if (trackEditing >= 0) song.tracks[trackEditing] = tr; else song.tracks.push(tr);
+    saveSong(); $('trackDlg').close(); $('songErr').textContent = ''; renderTrackList();
+  }
+  function songAudio(tracks, errEl) {
+    try { errEl.textContent = ''; return renderSongAudio(tracks, clampBpm()); }
+    catch (e) { errEl.textContent = e.message; return null; }
+  }
+  $('songBtn').onclick = () => { $('bpm').value = song.bpm; $('songErr').textContent = ''; renderTrackList(); $('songDlg').showModal(); $('songDlg').scrollTop = 0; };
+  $('bpm').onchange = () => { song.bpm = clampBpm(); $('bpm').value = song.bpm; saveSong(); };
+  $('newTrack').onclick = () => openTrack();
+  $('saveTrack').onclick = saveTrack;
+  $('playTrack').onclick = () => { const tr = readTrack(); if (!tr) return; const d = songAudio([tr], $('trackErr')); if (d) playBuffer(d, false, parseFloat($('svol').value)); };
+  $('stopTrack').onclick = stop;
+  $('songPlay').onclick = () => { song.bpm = clampBpm(); saveSong(); const d = songAudio(song.tracks, $('songErr')); if (d) playBuffer(d, false, parseFloat($('svol').value)); };
+  $('songStop').onclick = stop;
+  $('songWav').onclick = () => { const d = songAudio(song.tracks, $('songErr')); if (d) downloadWav(d, parseFloat($('svol').value), 'song.wav'); };
+  $('svol').oninput = () => { if (gain) gain.gain.value = parseFloat($('svol').value); };
+  $('songDlg').addEventListener('close', stop);
+  $('trackDlg').addEventListener('close', stop);
+
   // ---- main controls ----
   $('play').onclick = () => play();
   $('stop').onclick = stop;
   $('download').onclick = () => {
     const d = safe(); if (!d) return;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(wav(d)); a.download = 'mathsynth.wav';
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadWav(d, parseFloat($('vol').value), 'mathsynth.wav');
   };
   $('loop').onchange = () => { if (src) src.loop = $('loop').checked; };
   $('vol').oninput = () => { if (gain) gain.gain.value = parseFloat($('vol').value); };

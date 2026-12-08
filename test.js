@@ -1,6 +1,6 @@
 const assert = require('assert');
 const { compile } = require('./synth.js');
-const ev = (s, t = 0) => compile(s)({ t, sr: 44100, d: 1 });
+const ev = (s, t = 0, n = 0, bpm = 120) => compile(s)({ t, sr: 44100, d: 1, n, bpm });
 const near = (a, b) => assert(Math.abs(a - b) < 1e-9, a + ' != ' + b);
 near(ev('1+2*3'), 7); near(ev('(1+2)*3'), 9); near(ev('2^3^2'), 512); near(ev('2**3'), 8);
 near(ev('-2^2'), -4); near(ev('sin(pi/2)'), 1); near(ev('pow(2,10)'), 1024);
@@ -40,6 +40,21 @@ near(ev('g(n) = n > 0 ? n + 1 : 0\ng(2)'), 3);
 near(ev('max(1 ? 2 : 3, 0 ? 9 : 4)'), 4);
 assert.throws(() => ev('1 ? 2'), /Expected ":"/);
 assert.throws(() => ev('1 ? : 2'), /./);
+// n (pitch, 0 = A4) and bpm
+near(ev('440*pow(2, n/12)', 0, 0), 440); near(ev('440*pow(2, n/12)', 0, 12), 880); near(ev('bpm', 0, 0, 90), 90);
+near(ev('f(x)=x+n+bpm\nf(1)', 0, 2, 100), 103);              // n and bpm reach inside functions
+near(ev('note(n)=n*2\nnote(5)', 0, 99), 10);                  // a parameter may shadow n
+assert.throws(() => ev('bpm = 120\n1'), /built-in/);
+assert.throws(() => ev('n = 1\n1'), /built-in/);
+// note parsing
+const pn = require('./synth.js').parseNotes;
+const eq = (a, b) => assert.deepStrictEqual(a, b);
+eq(pn('A4(1) B4(0.5) C3(2)'), [{ n: 0, beats: 1 }, { n: 2, beats: 0.5 }, { n: -21, beats: 2 }]);
+eq(pn('A5 a3(2)'), [{ n: 12, beats: 1 }, { n: -12, beats: 2 }]);
+eq(pn('C#4(1) Bb3 R(2)'), [{ n: -8, beats: 1 }, { n: -11, beats: 1 }, { n: null, beats: 2 }]);
+eq(pn('A4 (1)\n B4(2),\nC4(1) // comment\nD4'), [{ n: 0, beats: 1 }, { n: 2, beats: 2 }, { n: -9, beats: 1 }, { n: -7, beats: 1 }]);
+eq(pn('  '), []);
+for (const bad of ['H4(1)', 'A(1)', 'A4(0)', 'A4(1', 'A4(x)', 'A4(1)(2)']) assert.throws(() => pn(bad), /Bad note|Duration/, bad);
 for (const bad of ['f(x)=x\nf(1,2)','f(x)=f(x)\n1','sin=3\n1','f(x,x)=x\n1','f(x)=x','1\n2','f(x)=y\n1']) assert.throws(() => ev(bad), bad);
 for (const bad of ['', '1+', 'foo(1)', 'x', '(1', '1 $ 2', 'sin()']) assert.throws(() => ev(bad), bad);
 console.log('ok');

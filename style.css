@@ -47,3 +47,11 @@ dialog.page{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:n
 dialog.page .page-inner{max-width:860px;margin:0 auto;padding:1rem}
 dialog.page .formula{margin-top:.25rem}
 dialog.page canvas{margin-top:.5rem}
+
+textarea,select{width:100%;background:var(--card);color:var(--fg);border:1px solid #2d3242;border-radius:8px;padding:.75rem;font:1rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+textarea{resize:vertical}
+select{font-family:system-ui,sans-serif;min-height:44px}
+textarea:focus,select:focus{outline:2px solid var(--acc)}
+input[type=number]#bpm{width:8em}
+.small{font-size:.85rem}
+main.home .row{gap:.8rem}
