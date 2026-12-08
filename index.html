@@ -71,9 +71,18 @@
   </div>
 </dialog>
 
+<dialog id="songsDlg" aria-labelledby="songsTitle">
+  <header><h2 id="songsTitle">Songs</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <ul id="songList" class="fnlist"></ul>
+  <p id="songsEmpty" class="sub">No songs yet.</p>
+  <div class="row"><button id="newSong" class="primary">+ New</button></div>
+</dialog>
+
 <dialog id="songDlg" class="page" aria-labelledby="songTitle">
   <div class="page-inner">
   <header><h2 id="songTitle">Song</h2><button class="x" data-close aria-label="Close">×</button></header>
+  <label for="songName">Name</label>
+  <input id="songName" type="text" spellcheck="false" autocomplete="off" placeholder="my song">
   <label for="bpm">BPM (beats per minute)</label>
   <input id="bpm" type="number" min="20" max="400" step="1" value="120">
   <div class="row">
@@ -87,6 +96,7 @@
   <ul id="trackList" class="fnlist"></ul>
   <p id="tracksEmpty" class="sub">No tracks yet.</p>
   <div class="row"><button id="newTrack" class="primary">+ New</button></div>
+  <div class="row"><button id="saveSong" class="primary">Save song</button></div>
   <ul class="ref">
     <li>Each track plays its notes one after another using the sound you pick; all tracks start together.</li>
     <li>In a sound, <code>n</code> is the note's height in semitones (0 = A4) and <code>bpm</code> is the song's tempo. <code>t</code> is the time since the note started and <code>d</code> its length in seconds, e.g. <code>sin(2*pi*440*pow(2, n/12)*t)</code>.</li>
@@ -100,6 +110,8 @@
   <input id="trackName" type="text" spellcheck="false" autocomplete="off" placeholder="melody">
   <label for="trackSound">Sound</label>
   <select id="trackSound"></select>
+  <label for="trackVol">Track volume</label>
+  <input type="range" id="trackVol" min="0" max="1" step="0.01" value="1">
   <label for="trackNotes">Notes</label>
   <textarea id="trackNotes" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="A4(1) B4(0.5) C3(2) R(1)"></textarea>
   <p class="sub small">Note name + octave, duration in beats in parentheses (default 1). <code>R</code> is a rest, <code>#</code>/<code>b</code> sharp/flat, <code>//</code> comment.</p>

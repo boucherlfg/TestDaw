@@ -21,18 +21,23 @@
     setTimeout(() => alert('These names are now built in, so your definitions were removed: ' + clashing.map(d => d.sig + ' = ' + d.code).join('; ')), 0);
   }
 
-  // ---- song: {bpm, tracks:[{name, soundId, notes}]} ----
-  const SONGKEY = 'mathsynth.song';
-  let song = { bpm: 120, tracks: [] };
-  try { const s = JSON.parse(localStorage.getItem(SONGKEY)); if (s && Array.isArray(s.tracks)) song = { bpm: s.bpm || 120, tracks: s.tracks }; } catch (_) {}
-  const saveSong = () => { try { localStorage.setItem(SONGKEY, JSON.stringify(song)); } catch (_) {} };
+  // ---- songs: [{id, name, bpm, tracks:[{name, soundId, notes, vol}]}] ----
+  const SONGSKEY = 'mathsynth.songs';
   const newId = () => Math.random().toString(36).slice(2, 10);
+  let songs = [], previewBpm = 120;
+  try { songs = JSON.parse(localStorage.getItem(SONGSKEY)) || []; } catch (_) {}
+  const saveSongs = () => { try { localStorage.setItem(SONGSKEY, JSON.stringify(songs)); } catch (_) {} };
+  try {   // older versions kept a single song
+    const old = JSON.parse(localStorage.getItem('mathsynth.song'));
+    if (old && Array.isArray(old.tracks) && old.tracks.length && !songs.length) { songs.push({ id: newId(), name: 'Song 1', bpm: old.bpm || 120, tracks: old.tracks }); saveSongs(); }
+    localStorage.removeItem('mathsynth.song');
+  } catch (_) {}
 
   // ---- rendering ----
   function render(formula) {
     const fn = MathSynth.compile(program(defs, formula));
     const d = Math.min(30, Math.max(0.1, parseFloat($('dur').value) || 2));
-    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [], n: 0, bpm: song.bpm };
+    const n = Math.floor(SR * d), data = new Float32Array(n), c = { t: 0, sr: SR, d, l: [], n: 0, bpm: previewBpm };
     for (let i = 0; i < n; i++) {
       c.t = i / SR;
       const v = fn(c);
@@ -244,8 +249,9 @@
   $('soundName').addEventListener('keydown', e => { if (e.key === 'Enter') saveSound(); });
   $('editorDlg').addEventListener('close', stop);
 
-  // ---- song page: tracks + notes ----
+  // ---- songs: list, editor (name, bpm, tracks) and track editor ----
   const clampBpm = () => Math.min(400, Math.max(20, parseFloat($('bpm').value) || 120));
+  const clampVol = v => { v = parseFloat(v); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; };
   function renderSongAudio(tracks, bpm) {
     const secPerBeat = 60 / bpm, compiled = {}, jobs = [];
     let total = 0;
@@ -260,7 +266,7 @@
       try { events = MathSynth.parseNotes(tr.notes); } catch (e) { throw new Error('Track "' + tr.name + '": ' + e.message); }
       let at = 0;
       for (const ev of events) {
-        if (ev.n !== null) jobs.push({ fn: compiled[snd.id], start: at * secPerBeat, dur: ev.beats * secPerBeat, n: ev.n });
+        if (ev.n !== null) jobs.push({ fn: compiled[snd.id], vol: clampVol(tr.vol), start: at * secPerBeat, dur: ev.beats * secPerBeat, n: ev.n });
         at += ev.beats;
       }
       total = Math.max(total, at * secPerBeat);
@@ -278,36 +284,81 @@
         if (k === 0 && typeof v !== 'number') throw new Error('A sound gives a function, not a number');
         v = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
         if (k >= cnt - fade) v *= (cnt - k) / fade;
-        out[i0 + k] += v;
+        out[i0 + k] += v * job.vol;
       }
     }
     let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
     if (peak > 1) for (let i = 0; i < out.length; i++) out[i] /= peak;       // mixed tracks never clip
     return out;
   }
+  function songAudio(tracks, errEl) {
+    try { errEl.textContent = ''; return renderSongAudio(tracks, clampBpm()); }
+    catch (e) { errEl.textContent = e.message; return null; }
+  }
+
+  // list of songs
+  let songEditing = -1, draft = null;
+  function renderSongs() {
+    const ul = $('songList'); ul.innerHTML = '';
+    $('songsEmpty').hidden = songs.length > 0;
+    songs.forEach((s, i) => {
+      const li = document.createElement('li');
+      const item = document.createElement('button'); item.className = 'fnitem'; item.title = 'Click to edit';
+      const nm = document.createElement('b'); nm.textContent = s.name;
+      const sm = document.createElement('small'); sm.textContent = s.bpm + ' bpm · ' + s.tracks.length + (s.tracks.length === 1 ? ' track' : ' tracks');
+      item.append(nm, sm); item.onclick = () => openSong(i);
+      const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Delete ' + s.name); del.title = 'Delete';
+      del.onclick = () => { songs.splice(i, 1); saveSongs(); renderSongs(); };
+      li.append(item, del); ul.appendChild(li);
+    });
+  }
+  // song editor works on a copy; Save writes it back, the x discards it
+  function openSong(i) {
+    songEditing = typeof i === 'number' ? i : -1;
+    draft = songEditing >= 0 ? JSON.parse(JSON.stringify(songs[songEditing])) : { id: newId(), name: '', bpm: 120, tracks: [] };
+    $('songTitle').textContent = songEditing >= 0 ? 'Edit song' : 'New song';
+    $('songName').value = draft.name; $('bpm').value = draft.bpm; previewBpm = draft.bpm;
+    $('songErr').textContent = '';
+    renderTrackList();
+    $('songDlg').showModal(); $('songDlg').scrollTop = 0;
+    if (songEditing < 0) $('songName').focus();
+  }
+  function saveSong() {
+    const name = $('songName').value.trim();
+    if (!name) { $('songErr').textContent = 'Give the song a name'; $('songName').focus(); return; }
+    draft.name = name; draft.bpm = clampBpm();
+    if (songEditing >= 0) songs[songEditing] = draft; else songs.push(draft);
+    saveSongs(); $('songDlg').close(); renderSongs();
+  }
+
+  // tracks of the song being edited
   function renderTrackList() {
     const ul = $('trackList'); ul.innerHTML = '';
-    $('tracksEmpty').hidden = song.tracks.length > 0;
-    song.tracks.forEach((tr, i) => {
+    $('tracksEmpty').hidden = draft.tracks.length > 0;
+    draft.tracks.forEach((tr, i) => {
       const li = document.createElement('li');
       const item = document.createElement('button'); item.className = 'fnitem'; item.title = 'Click to edit';
       const snd = sounds.find(s => s.id === tr.soundId);
       const nm = document.createElement('b'); nm.textContent = tr.name;
-      const sm = document.createElement('small'); sm.textContent = (snd ? snd.name : '(sound missing)') + ' · ' + tr.notes.replace(/\s+/g, ' ').trim();
+      const vol = clampVol(tr.vol);
+      const sm = document.createElement('small');
+      sm.textContent = (snd ? snd.name : '(sound missing)') + (vol < 1 ? ' · vol ' + Math.round(vol * 100) + '%' : '') + ' · ' + tr.notes.replace(/\s+/g, ' ').trim();
       item.append(nm, sm); item.onclick = () => openTrack(i);
       const del = document.createElement('button'); del.className = 'x'; del.textContent = '×';
       del.setAttribute('aria-label', 'Delete ' + tr.name); del.title = 'Delete';
-      del.onclick = () => { song.tracks.splice(i, 1); saveSong(); renderTrackList(); };
+      del.onclick = () => { draft.tracks.splice(i, 1); renderTrackList(); };
       li.append(item, del); ul.appendChild(li);
     });
   }
   let trackEditing = -1;
   function openTrack(i) {
     trackEditing = typeof i === 'number' ? i : -1;
-    const tr = trackEditing >= 0 ? song.tracks[trackEditing] : null;
+    const tr = trackEditing >= 0 ? draft.tracks[trackEditing] : null;
     $('trackTitle').textContent = tr ? 'Edit track' : 'New track';
     $('trackName').value = tr ? tr.name : '';
     $('trackNotes').value = tr ? tr.notes : '';
+    $('trackVol').value = tr ? clampVol(tr.vol) : 1;
     const sel = $('trackSound'); sel.innerHTML = '';
     sounds.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
     if (!sounds.length) { const o = document.createElement('option'); o.textContent = 'No sounds yet - create one first'; o.disabled = true; sel.appendChild(o); }
@@ -316,33 +367,33 @@
     $('trackDlg').showModal(); if (!tr) $('trackName').focus();
   }
   function readTrack() {
-    const name = $('trackName').value.trim(), soundId = $('trackSound').value, notes = $('trackNotes').value;
+    const name = $('trackName').value.trim(), soundId = $('trackSound').value, notes = $('trackNotes').value, vol = clampVol($('trackVol').value);
     const e = $('trackErr');
     if (!name) { e.textContent = 'Give the track a name'; return null; }
     if (!sounds.some(s => s.id === soundId)) { e.textContent = 'Pick a sound (create one in Sounds first)'; return null; }
     try { MathSynth.parseNotes(notes); } catch (x) { e.textContent = x.message; return null; }
     e.textContent = '';
-    return { name, soundId, notes };
+    return { name, soundId, notes, vol };
   }
   function saveTrack() {
     const tr = readTrack(); if (!tr) return;
-    if (trackEditing >= 0) song.tracks[trackEditing] = tr; else song.tracks.push(tr);
-    saveSong(); $('trackDlg').close(); $('songErr').textContent = ''; renderTrackList();
+    if (trackEditing >= 0) draft.tracks[trackEditing] = tr; else draft.tracks.push(tr);
+    $('trackDlg').close(); $('songErr').textContent = ''; renderTrackList();
   }
-  function songAudio(tracks, errEl) {
-    try { errEl.textContent = ''; return renderSongAudio(tracks, clampBpm()); }
-    catch (e) { errEl.textContent = e.message; return null; }
-  }
-  $('songBtn').onclick = () => { $('bpm').value = song.bpm; $('songErr').textContent = ''; renderTrackList(); $('songDlg').showModal(); $('songDlg').scrollTop = 0; };
-  $('bpm').onchange = () => { song.bpm = clampBpm(); $('bpm').value = song.bpm; saveSong(); };
+  const songVol = () => parseFloat($('svol').value);
+  $('songBtn').onclick = () => { renderSongs(); $('songsDlg').showModal(); };
+  $('newSong').onclick = () => openSong();
+  $('saveSong').onclick = saveSong;
+  $('songName').addEventListener('keydown', e => { if (e.key === 'Enter') saveSong(); });
+  $('bpm').onchange = () => { draft.bpm = clampBpm(); $('bpm').value = draft.bpm; previewBpm = draft.bpm; };
   $('newTrack').onclick = () => openTrack();
   $('saveTrack').onclick = saveTrack;
-  $('playTrack').onclick = () => { const tr = readTrack(); if (!tr) return; const d = songAudio([tr], $('trackErr')); if (d) playBuffer(d, false, parseFloat($('svol').value)); };
+  $('playTrack').onclick = () => { const tr = readTrack(); if (!tr) return; const d = songAudio([tr], $('trackErr')); if (d) playBuffer(d, false, songVol()); };
   $('stopTrack').onclick = stop;
-  $('songPlay').onclick = () => { song.bpm = clampBpm(); saveSong(); const d = songAudio(song.tracks, $('songErr')); if (d) playBuffer(d, false, parseFloat($('svol').value)); };
+  $('songPlay').onclick = () => { const d = songAudio(draft.tracks, $('songErr')); if (d) playBuffer(d, false, songVol()); };
   $('songStop').onclick = stop;
-  $('songWav').onclick = () => { const d = songAudio(song.tracks, $('songErr')); if (d) downloadWav(d, parseFloat($('svol').value), 'song.wav'); };
-  $('svol').oninput = () => { if (gain) gain.gain.value = parseFloat($('svol').value); };
+  $('songWav').onclick = () => { const d = songAudio(draft.tracks, $('songErr')); if (d) downloadWav(d, songVol(), 'song.wav'); };
+  $('svol').oninput = () => { if (gain) gain.gain.value = songVol(); };
   $('songDlg').addEventListener('close', stop);
   $('trackDlg').addEventListener('close', stop);
 
